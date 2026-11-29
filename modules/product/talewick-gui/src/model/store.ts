@@ -58,7 +58,7 @@ function readChapters(value: unknown): Chapter[] {
 
 function readVersions(value: unknown): Version[] {
   return list(value).filter(record).filter(item => text(item.id) && Array.isArray(item.chapters))
-    .map(item => ({ id: text(item.id), label: text(item.label, '保存稿件'), date: text(item.date, now()), ...(text(item.title) ? { title: text(item.title) } : {}), chapters: readChapters(item.chapters) }));
+    .map(item => ({ id: text(item.id), label: text(item.label, '保存稿件'), date: text(item.date, now()), ...(typeof item.title === 'string' ? { title: item.title } : {}), chapters: readChapters(item.chapters) }));
 }
 
 function readEdits(value: unknown): PendingEdit[] {
@@ -86,14 +86,15 @@ function readProject(value: unknown): Project | null {
   if (!record(value) || !text(value.id)) return null;
   const project = createProject(text(value.idea), choice(value.mode, modes, 'light'));
   const chapters = readChapters(value.chapters);
+  const versions = readVersions(value.versions);
   const interrupted = value.status === 'writing';
   const runtime = readRuntimeBinding(value.runtime, text(value.id));
   return {
     ...project, id: text(value.id), title: text(value.title, '未命名的故事'),
     phase: choice(value.phase, phases, project.phase),
     status: taskActive(runtime?.task) ? 'writing' : interrupted ? (chapters.length ? 'ready' : 'draft') : choice(value.status, ['draft', 'ready'] as const, 'draft'),
-    messages: readMessages(value.messages), chapters, versions: readVersions(value.versions), pendingEdits: readEdits(value.pendingEdits),
-    docOpen: flag(value.docOpen) && chapters.length > 0, docClosedByUser: flag(value.docClosedByUser), docExpanded: flag(value.docExpanded),
+    messages: readMessages(value.messages), chapters, versions, pendingEdits: readEdits(value.pendingEdits),
+    docOpen: flag(value.docOpen) && (chapters.length > 0 || versions.length > 0), docClosedByUser: flag(value.docClosedByUser), docExpanded: flag(value.docExpanded),
     docMode: choice(value.docMode, docModes, 'read'), compare: choice(value.compare, comparisons, 'diff'),
     selectedChapter: Math.max(0, Math.min(chapters.length - 1, Number.isInteger(value.selectedChapter) ? Number(value.selectedChapter) : 0)),
     updatedAt: text(value.updatedAt, now()), context: readContext(value.context),
@@ -106,6 +107,7 @@ function readProject(value: unknown): Project | null {
     runtime,
     runtimeHistory: list(value.runtimeHistory).map(readRuntimeTask).filter((task): task is RuntimeTask => Boolean(task && task.projectId === text(value.id))),
     importedBaseline: readImportedBaseline(value.importedBaseline),
+    archiveImportedAt: text(value.archiveImportedAt) || undefined,
   };
 }
 

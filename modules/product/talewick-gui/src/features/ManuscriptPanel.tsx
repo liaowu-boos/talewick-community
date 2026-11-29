@@ -28,6 +28,7 @@ import { DialogShell, downloadText, EmptyState, formatDate, TextAreaField } from
 import { Full15ReviewPanel } from '@/features/Full15ReviewPanel';
 import {VersionList} from './VersionList';
 import {SavedManuscriptPreview} from './SavedManuscriptPreview';
+import {StoredManuscriptHistory} from './StoredManuscriptHistory';
 import {VersionLabelEditor} from './VersionLabelEditor';
 import {VersionRestorePreview} from './VersionRestorePreview';
 import {VersionForkPreview} from './VersionForkPreview';
@@ -88,6 +89,7 @@ export function ManuscriptPanel({ projectId, onQuote, onWholeRevision, savedLabe
     }
   }, [state.projects]);
   if (!project) return null;
+  if (!project.chapters.length && project.versions.length) return <StoredManuscriptHistory key={projectId} project={project}/>;
   if (!project.chapters.length) return <div className="tw-manuscript"><EmptyState icon={<RiFileTextLine className="size-8 text-tw-warm" />} title="故事正在酝酿" description="文稿完成后，会在这里展开。" /></div>;
   return <ManuscriptContent key={projectId} project={project} onQuote={onQuote} onWholeRevision={onWholeRevision} savedLabel={savedLabel} progress={progress} />;
 }

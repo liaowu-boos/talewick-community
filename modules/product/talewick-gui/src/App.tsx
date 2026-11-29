@@ -18,6 +18,7 @@ import { Home, inspirationNodes } from '@/features/Home';
 import { ManuscriptPanel } from '@/features/ManuscriptPanel';
 import { SecondaryPage, LoginPage, ProjectsDialog } from '@/features/SecondaryPages';
 import { createId, createProject } from '@/model/seed';
+import {persistManuscriptCopy} from '@/model/manuscript-copy';
 import { applyConversationTurn, applyRuntimeTask, attachConversationTask, beginRuntimeTask, clearHomeContext, clearSubmittedConversationQuote, loadStateDetailed, pendingEdits, saveState } from '@/model/store';
 import { controlTask, findTask, getRuntime, getTask, makeWholeRevisionRequest, runtimeBusy, runtimeEngineLabel, runtimeResumeMessage, runtimeStage, submitTask, taskActive } from '@/model/runtime';
 import { cancelConversation, ConversationError, CONVERSATION_MESSAGE_LIMIT, conversationBusy, conversationPreflightError, getConversation, makeConversationSubmission, streamConversation, submitConversation } from '@/model/conversation';
@@ -165,6 +166,13 @@ export default function App() {
   const splitterRef = useRef<HTMLDivElement>(null);
   const notify = useCallback((message: string) => setToast(message), []);
   const update = useCallback((recipe: (draft: AppState) => void) => setState(current => { const next = structuredClone(current); recipe(next); return next; }), []);
+  const importManuscriptCopy = useCallback((copy: Project): {ok: boolean; error?: string} => {
+    const result = persistManuscriptCopy(stateRef.current, copy);
+    if (!result.ok) return result;
+    stateRef.current = result.state;
+    setState(result.state);
+    return {ok: true};
+  }, []);
   const checkConnection = useCallback(async () => {
     try { setRuntime(await getRuntime()); setRuntimeError(''); }
     catch (error) { setRuntime(null); setRuntimeError(error instanceof Error ? error.message : '无法连接创作服务。'); }
@@ -189,7 +197,7 @@ export default function App() {
   const inspectedProject = state.projects.find(p => p.id === inspectedTaskSnapshot?.projectId);
   const updatedInspectedTask = [inspectedProject?.runtime?.task, ...(inspectedProject?.runtimeHistory ?? [])].find(task => task?.id === inspectedTaskSnapshot?.id);
   const inspectedTask = updatedInspectedTask && (!inspectedTaskSnapshot?.updatedAt || updatedInspectedTask.updatedAt >= inspectedTaskSnapshot.updatedAt) ? updatedInspectedTask : inspectedTaskSnapshot;
-  const hasDoc = Boolean(project?.docOpen && project.chapters.length);
+  const hasDoc = Boolean(project?.docOpen && (project.chapters.length || project.versions.length));
   const savedBoundary = useRef('');
   const saveCurrentState = useCallback(() => { const saved = saveState(stateRef.current); if (!saved.ok) setToast(saved.error ?? '本地保存失败，请导出文稿备份。'); }, []);
   useEffect(() => {
@@ -444,9 +452,9 @@ export default function App() {
           {state.page === 'publication-feedback' ? <PublicationFeedback /> : state.page !== 'create' ? <SecondaryPage /> : !project ? <Home composer={<Composer onSend={() => { void send(); }} serviceMessage={serviceMessage} onCheck={() => { void checkConnection(); }} />} onContext={key => { setContextKey(key); setContextDraft(state.context[key]); }} /> : <div className={cx('creation-workspace', hasDoc && 'has-document', project.docExpanded && 'document-expanded')} style={{ '--chat-width': `${chatWidth}%` } as CSSProperties}>
             <Chat project={project} onStop={() => { void stopReply(); }} onSend={() => { void send(); }} onHistory={() => setHistoryOpen(true)} serviceMessage={[serviceMessage, toolsBlocked(project, state)].filter(Boolean).join(' · ')} onCheck={() => { void checkConnection(); }} onTaskAction={action => { void actOnTask(action); }} onResult={setInspectedTask} />
             {hasDoc && <><div ref={splitterRef} className="workspace-splitter" role="separator" tabIndex={0} aria-label="调整对话和文稿宽度" aria-orientation="vertical" aria-valuemin={32} aria-valuemax={60} aria-valuenow={Math.round(chatWidth)} onKeyDown={e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setChatWidth(w => Math.max(32, Math.min(60, w + (e.key === 'ArrowRight' ? 2 : -2)))); } }} onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); resizeFromPointer(e.clientX); }} onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) resizeFromPointer(e.clientX); }} onPointerUp={e => e.currentTarget.releasePointerCapture(e.pointerId)} /><ManuscriptPanel projectId={project.id} onWholeRevision={(instruction, goals, policy) => { void startWholeRevision(project.id, instruction, goals, policy); }} onQuote={(text, source) => update(s => { s.quote = text; s.quoteSource = source; const p = s.projects.find(p => p.id === project.id)!; p.docExpanded = false; if (window.matchMedia('(max-width: 900px)').matches) { p.docOpen = false; p.docClosedByUser = true; } })} /></>}
-            {!hasDoc && project.chapters.length > 0 && <Button variant="secondary" leadingIcon={RiBookOpenLine} className="reopen-document" onClick={() => update(s => { const p = s.projects.find(p => p.id === project.id)!; p.docOpen = true; p.docClosedByUser = false; p.docUpdated = false; })}>{project.docUpdated ? '查看更新的文稿' : '打开文稿'}</Button>}
+            {!hasDoc && (project.chapters.length > 0 || project.versions.length > 0) && <Button variant="secondary" leadingIcon={RiBookOpenLine} className="reopen-document" onClick={() => update(s => { const p = s.projects.find(p => p.id === project.id)!; p.docOpen = true; p.docClosedByUser = false; p.docUpdated = false; })}>{project.docUpdated ? '查看更新的文稿' : '打开文稿'}</Button>}
           </div>}
-        </main><ProjectsDialog open={historyOpen} onClose={() => setHistoryOpen(false)} />
+        </main><ProjectsDialog open={historyOpen} onClose={() => setHistoryOpen(false)} onImport={importManuscriptCopy} />
       </>}
     </div>
     <DialogShell title="已保存草稿（未完成）" description="本次任务尚未完成。这里展示写作阶段保存的初稿，可能未包含后续修订。" open={Boolean(inspectedTask?.partialDraft)} onClose={() => setInspectedTask(null)} footer={<Button onClick={() => setInspectedTask(null)}>关闭</Button>}>
