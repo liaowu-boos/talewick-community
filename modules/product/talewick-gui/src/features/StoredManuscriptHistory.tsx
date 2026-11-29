@@ -1,0 +1,53 @@
+import {useState} from 'react';
+import {Button} from '@/components/base/buttons/button';
+import type {Project} from '@/model/types';
+import {canExportVersion, prepareVersionExport, renderVersionExport, type VersionExportPlan} from '@/model/version-export';
+import {useWorkspace} from './context';
+import {DialogShell, downloadText} from './shared';
+import {VersionList} from './VersionList';
+import {SavedManuscriptPreview} from './SavedManuscriptPreview';
+import {VersionExportPreview} from './VersionExportPreview';
+
+/** An archive may have history without a current manuscript. Keep it readable
+ * without silently promoting a historical version into the current manuscript. */
+export function StoredManuscriptHistory({project}: {project: Project}) {
+  const {update} = useWorkspace();
+  const [selectedId, setSelectedId] = useState(() => project.versions.at(-1)?.id ?? '');
+  const [exportPlan, setExportPlan] = useState<VersionExportPlan | null>(null);
+  const selected = project.versions.find(version => version.id === selectedId) ?? project.versions.at(-1);
+
+  function download(format: 'txt' | 'md', title?: string) {
+    if (!exportPlan) return false;
+    const file = renderVersionExport(project, exportPlan, format, title);
+    if (!file) return false;
+    try { downloadText(file.filename, file.text); return true; } catch { return false; }
+  }
+
+  return <section className="tw-manuscript" aria-label="仅历史存稿的文稿">
+    <header className="tw-manuscript-header">
+      <h2 className="text-headline-medium">历史存稿</h2>
+      <Button variant="ghost" onClick={() => update(state => {
+        const live = state.projects.find(item => item.id === project.id);
+        if (live) {live.docOpen = false; live.docClosedByUser = true;}
+      })}>收起文稿</Button>
+    </header>
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4">
+      <p className="text-body-2-regular text-text-secondary">当前稿没有章节，历史存稿已完整保留。可以逐章阅读或导出所选存稿，当前稿不会自动填入旧稿。</p>
+      {selected && <>
+        <div className="tw-manuscript-version-layout shrink-0">
+          <VersionList versions={project.versions} selectedId={selected.id} onSelect={setSelectedId}/>
+          <div className="tw-manuscript-version-preview">
+            <div className="tw-manuscript-version-preview-header"><h3 className="wrap-anywhere text-headline-medium">{selected.label}</h3></div>
+            <div key={selected.id} className="tw-manuscript-version-body"><SavedManuscriptPreview version={selected}/></div>
+          </div>
+        </div>
+        <Button variant="secondary" disabled={!selected.chapters.length}
+          onClick={() => setExportPlan(prepareVersionExport(project, selected.id))}>导出所选存稿</Button>
+      </>}
+    </div>
+    <DialogShell title="导出所选存稿" open={Boolean(exportPlan)} onClose={() => setExportPlan(null)}>
+      {exportPlan && <VersionExportPreview key={exportPlan.version.id} plan={exportPlan}
+        blocked={!canExportVersion(project, exportPlan)} onDownload={download} onCancel={() => setExportPlan(null)}/>}
+    </DialogShell>
+  </section>;
+}

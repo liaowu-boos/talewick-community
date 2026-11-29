@@ -136,6 +136,8 @@ export interface Project {
   runtime?: RuntimeBinding;
   runtimeHistory?: RuntimeTask[];
   importedBaseline?: ImportedBaseline;
+  /** A new local copy from a manuscript archive; not a review result. */
+  archiveImportedAt?: string;
 }
 
 export type RuntimeEngine = 'ai-sdk' | 'fixed';

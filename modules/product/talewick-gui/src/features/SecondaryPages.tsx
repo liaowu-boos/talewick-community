@@ -15,6 +15,7 @@ import { Checkbox } from '@/components/base/checkbox/checkbox';
 import { Slider } from '@/components/base/slider/slider';
 import { Avatar } from '@/components/base/avatar/avatar';
 import { SourceLibrary } from './SourceLibrary';
+import {ManuscriptArchiveDialog} from './ManuscriptArchiveDialog';
 import { cx } from '@/utils/cx';
 import { createId } from '@/model/seed';
 import { characterCount, pendingEdits } from '@/model/store';
@@ -58,6 +59,7 @@ function projectProgressLabel(project: Project) {
   if (project.status === 'writing') return project.generationKind === 'opening' ? '开篇生成中' : '全文生成中';
   const pending = pendingEdits(project).length;
   if (pending) return `${pending} 处修改待审`;
+  if (project.archiveImportedAt && !binding) return '备份导入';
   const labels: Record<Project['phase'], string> = {
     direction: '待选故事方向', premise: '待确认方案', turn: '待确认转折',
     opening: '开篇待确认', complete: '全文已生成', revision: '审稿中', done: '审阅已完成',
@@ -73,17 +75,20 @@ function WritingNote({ writing = false }: { writing?: boolean }) {
   </div>;
 }
 
-export function ProjectsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function ProjectsDialog({ open, onClose, onImport }: { open: boolean; onClose: () => void; onImport?: (project: Project) => {ok: boolean; error?: string} }) {
   const { state, openProject, startNew } = useWorkspace();
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const [query, setQuery] = useState('');
   const projects = useMemo(() => [...state.projects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).filter(p => `${p.title} ${p.idea}`.toLowerCase().includes(query.trim().toLowerCase())), [state.projects, query]);
-  const close = () => { setQuery(''); onClose(); };
+  const close = () => { setQuery(''); setArchiveOpen(false); onClose(); };
+  if (open && archiveOpen && onImport) return <ManuscriptArchiveDialog open={open} onClose={() => setArchiveOpen(false)} projects={state.projects} activeProjectId={state.activeProjectId} onImport={onImport} />;
   return <DialogShell open={open} onClose={close} title="创作记录" description="接着写，或开启一个新世界。" className="projects-dialog"
     footer={<div className="projects-dialog-footer"><span className="text-body-regular text-text-tertiary">所有故事，都从一个念头开始。</span><span className="text-caption-1-medium text-text-tertiary"><kbd>Esc</kbd> 关闭</span></div>}>
     <div className="projects-search-row">
       <Input aria-label="搜索创作记录" leadingIcon={RiSearchLine} placeholder="搜索作品或灵感" value={query} onChange={setQuery} className="min-w-0 flex-1" />
       <Button leadingIcon={RiAddLine} onClick={() => { close(); startNew(); }}>新建创作</Button>
     </div>
+    <div className="my-4">{onImport && <Button variant="secondary" onClick={() => setArchiveOpen(true)}>稿件备份与导入</Button>}</div>
     <p className="mb-3 mt-6 text-body-medium text-text-tertiary">最近创作</p>
     {projects.length ? <div className="project-switch-list">{projects.map(project => <Button key={project.id} variant="ghost" className={cx('project-switch-row', state.activeProjectId === project.id && 'is-current')} onClick={() => { close(); openProject(project.id); }}>
       <RiFileTextLine className="project-file-icon" aria-hidden />
