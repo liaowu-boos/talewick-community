@@ -10,6 +10,7 @@ import {
   type ManuscriptArchive,
 } from '@/model/manuscript-archive';
 import type {Project} from '@/model/types';
+import {ArchiveManuscriptInspector} from './ArchiveManuscriptInspector';
 
 type Props = {
   open: boolean;
@@ -74,10 +75,12 @@ function ArchiveSession({onClose, projects, activeProjectId, onImport}: Props) {
   const [preparing, setPreparing] = useState(false);
   const [exportError, setExportError] = useState('');
   const [importPreview, setImportPreview] = useState<ManuscriptArchive | null>(null);
+  const [inspecting, setInspecting] = useState(false);
   const [reading, setReading] = useState(false);
   const [importError, setImportError] = useState('');
   const [imported, setImported] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const inspectButton = useRef<HTMLButtonElement>(null);
   const exportRequest = useRef(0);
   const importRequest = useRef(0);
   const importLocked = useRef(false);
@@ -96,6 +99,7 @@ function ArchiveSession({onClose, projects, activeProjectId, onImport}: Props) {
   function close() {
     exportRequest.current++;
     importRequest.current++;
+    setInspecting(false);
     onClose();
   }
 
@@ -156,6 +160,7 @@ function ArchiveSession({onClose, projects, activeProjectId, onImport}: Props) {
     importLocked.current = false;
     importProject.current = null;
     setImportPreview(null);
+    setInspecting(false);
     setImportError('');
     setImported(false);
     setReading(false);
@@ -203,8 +208,12 @@ function ArchiveSession({onClose, projects, activeProjectId, onImport}: Props) {
   }
 
   return <DialogShell title="稿件备份与导入" open onClose={close}
+    className={inspecting && importPreview ? 'tw-archive-inspection-dialog' : undefined}
     footer={<Button type="button" variant="secondary" onClick={close}>关闭</Button>}>
-    <div className="flex flex-col gap-6">
+    {inspecting && importPreview ? <ArchiveManuscriptInspector archive={importPreview} onBack={() => {
+      setInspecting(false);
+      requestAnimationFrame(() => inspectButton.current?.focus());
+    }}/> : <div className="flex flex-col gap-6">
       <p className="text-body-2-regular text-text-secondary">此备份包仅包含已保存的当前稿件和全部历史存稿。未保存编辑、聊天、待审建议、附件、资料库、任务、模型回包、设置和密钥均不包含。它用于保存稿件，不是完整项目或服务器备份。</p>
       <section aria-label="导出稿件备份" className="flex flex-col gap-3">
         <h3 className="text-title-3-medium">导出稿件备份</h3>
@@ -235,12 +244,13 @@ function ArchiveSession({onClose, projects, activeProjectId, onImport}: Props) {
         {reading && <p role="status">正在读取并校验备份…</p>}
         {importPreview && <><ArchiveSummary archive={importPreview}/>
           <p className="text-body-2-regular text-text-secondary">文件校验通过，可以确认导入。</p>
+          <Button ref={inspectButton} type="button" variant="secondary" onClick={() => setInspecting(true)}>阅读全文与版本对比</Button>
           <Button type="button" disabled={imported || reading} onClick={confirmImport}>确认导入为新作品</Button>
         </>}
         {importError && <p role="alert" className="text-body-2-regular text-text-error-primary">{importError}</p>}
         {imported && <p role="status" className="text-body-medium">已保存为独立作品，可在作品列表中打开。</p>}
         {(reading || importPreview || importError) && <Button type="button" variant="ghost" onClick={clearImport}>{imported ? '完成本次导入' : '取消导入'}</Button>}
       </section>
-    </div>
+    </div>}
   </DialogShell>;
 }

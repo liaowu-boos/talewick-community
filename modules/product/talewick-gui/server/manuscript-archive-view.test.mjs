@@ -20,6 +20,8 @@ const bundled = await build({
     resolveDir: root, loader: 'tsx',
   },
   alias: {'@': resolve(root, 'src')}, nodePaths: [resolve(root, 'node_modules')],
+  // Layout and focus are verified in Chrome; SSR only exercises rendered content.
+  loader: {'.css': 'empty'},
   jsx: 'automatic', bundle: true, platform: 'node', format: 'esm', write: false,
   banner: {js: `import {createRequire} from 'node:module';const require=createRequire(${JSON.stringify(resolve(root, 'package.json'))});`},
   plugins: [{name: 'read-only-archive-ssr', setup(build) {

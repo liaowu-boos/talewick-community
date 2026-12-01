@@ -1,0 +1,35 @@
+.tw-modal.tw-archive-inspection-dialog {
+  width: min(64rem, 100%);
+}
+
+.tw-archive-inspection-dialog [role="dialog"] {
+  height: 90dvh;
+}
+
+.tw-archive-inspection-dialog [role="dialog"] > div:nth-child(2) {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 1rem;
+}
+
+.tw-archive-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tw-archive-inspector .tw-archive-inspector-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  max-height: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  padding: 1rem;
+}
