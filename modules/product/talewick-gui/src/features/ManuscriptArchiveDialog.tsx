@@ -11,6 +11,7 @@ import {
 } from '@/model/manuscript-archive';
 import type {Project} from '@/model/types';
 import {ArchiveManuscriptInspector} from './ArchiveManuscriptInspector';
+import {ArchiveLocalComparison} from './ArchiveLocalComparison';
 
 type Props = {
   open: boolean;
@@ -75,12 +76,13 @@ function ArchiveSession({onClose, projects, activeProjectId, onImport}: Props) {
   const [preparing, setPreparing] = useState(false);
   const [exportError, setExportError] = useState('');
   const [importPreview, setImportPreview] = useState<ManuscriptArchive | null>(null);
-  const [inspecting, setInspecting] = useState(false);
+  const [importView, setImportView] = useState<'preview' | 'inspect' | 'local-compare'>('preview');
   const [reading, setReading] = useState(false);
   const [importError, setImportError] = useState('');
   const [imported, setImported] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const inspectButton = useRef<HTMLButtonElement>(null);
+  const localCompareButton = useRef<HTMLButtonElement>(null);
   const exportRequest = useRef(0);
   const importRequest = useRef(0);
   const importLocked = useRef(false);
@@ -99,7 +101,7 @@ function ArchiveSession({onClose, projects, activeProjectId, onImport}: Props) {
   function close() {
     exportRequest.current++;
     importRequest.current++;
-    setInspecting(false);
+    setImportView('preview');
     onClose();
   }
 
@@ -160,7 +162,7 @@ function ArchiveSession({onClose, projects, activeProjectId, onImport}: Props) {
     importLocked.current = false;
     importProject.current = null;
     setImportPreview(null);
-    setInspecting(false);
+    setImportView('preview');
     setImportError('');
     setImported(false);
     setReading(false);
@@ -208,10 +210,13 @@ function ArchiveSession({onClose, projects, activeProjectId, onImport}: Props) {
   }
 
   return <DialogShell title="稿件备份与导入" open onClose={close}
-    className={inspecting && importPreview ? 'tw-archive-inspection-dialog' : undefined}
+    className={importView !== 'preview' && importPreview ? 'tw-archive-inspection-dialog' : undefined}
     footer={<Button type="button" variant="secondary" onClick={close}>关闭</Button>}>
-    {inspecting && importPreview ? <ArchiveManuscriptInspector archive={importPreview} onBack={() => {
-      setInspecting(false);
+    {importView === 'local-compare' && importPreview ? <ArchiveLocalComparison archive={importPreview} projects={projects} onBack={() => {
+      setImportView('preview');
+      requestAnimationFrame(() => localCompareButton.current?.focus());
+    }}/> : importView === 'inspect' && importPreview ? <ArchiveManuscriptInspector archive={importPreview} onBack={() => {
+      setImportView('preview');
       requestAnimationFrame(() => inspectButton.current?.focus());
     }}/> : <div className="flex flex-col gap-6">
       <p className="text-body-2-regular text-text-secondary">此备份包仅包含已保存的当前稿件和全部历史存稿。未保存编辑、聊天、待审建议、附件、资料库、任务、模型回包、设置和密钥均不包含。它用于保存稿件，不是完整项目或服务器备份。</p>
@@ -244,7 +249,8 @@ function ArchiveSession({onClose, projects, activeProjectId, onImport}: Props) {
         {reading && <p role="status">正在读取并校验备份…</p>}
         {importPreview && <><ArchiveSummary archive={importPreview}/>
           <p className="text-body-2-regular text-text-secondary">文件校验通过，可以确认导入。</p>
-          <Button ref={inspectButton} type="button" variant="secondary" onClick={() => setInspecting(true)}>阅读全文与版本对比</Button>
+          <Button ref={inspectButton} type="button" variant="secondary" onClick={() => setImportView('inspect')}>阅读全文与版本对比</Button>
+          <Button ref={localCompareButton} type="button" variant="secondary" onClick={() => setImportView('local-compare')}>与本机稿件对比</Button>
           <Button type="button" disabled={imported || reading} onClick={confirmImport}>确认导入为新作品</Button>
         </>}
         {importError && <p role="alert" className="text-body-2-regular text-text-error-primary">{importError}</p>}
