@@ -58,7 +58,7 @@ async function exercise(page) {
   const dialog = page.getByRole('dialog');
   const preview = dialog.getByRole('region', {name: '单章恢复预览', exact: true});
   const compare = dialog.getByRole('region', {name: /版本比较/});
-  const chapterRow = title => compare.locator('section').filter({has: page.getByRole('heading', {name: title, level: 4, exact: true})});
+  const chapterRow = title => compare.locator('.tw-manuscript-history-change').filter({has: page.locator('h4.font-story').filter({hasText: title})});
   const restore = {name: '恢复本章', exact: true};
   const prose = page.getByTestId('manuscript-prose').filter({visible: true});
   const verifyWorkbench = async chapter => {
@@ -109,7 +109,7 @@ async function exercise(page) {
   await preview.getByRole('button', {name: '取消恢复', exact: true}).click();
   await preview.waitFor({state: 'hidden'});
   await button.waitFor();
-  await page.clock.runFor(500);
+  await page.waitForTimeout(500);
   assert.equal(await page.evaluate(() => window.projectStorageWrites), 0, 'cancellation must not write project storage');
   assert.deepEqual(await readProject(page), initial);
 
@@ -148,7 +148,7 @@ async function exercise(page) {
 }
 
 const runsDir = await mkdtemp(path.join(tmpdir(), 'talewick-chapter-restore-'));
-let runtime, browser;
+let runtime, browser, context, ownedBrowser;
 try {
   const socket = createServer();
   await new Promise((resolve, reject) => socket.once('error', reject).listen(0, '127.0.0.1', resolve));
@@ -159,8 +159,9 @@ try {
   await new Promise((resolve, reject) => runtime.server.once('error', reject).listen(port, '127.0.0.1', resolve));
   const playwright = process.env.TALEWICK_PLAYWRIGHT_MODULE
     ? await import(pathToFileURL(path.resolve(process.env.TALEWICK_PLAYWRIGHT_MODULE))) : await import('playwright');
-  browser = await playwright.chromium.launch({headless: true, executablePath: process.env.TALEWICK_BROWSER_EXECUTABLE || undefined});
-  const context = await browser.newContext({viewport: {width: 1512, height: 982}, reducedMotion: 'reduce'});
+  ownedBrowser = await playwright.chromium.launchServer({headless: true, executablePath: process.env.TALEWICK_BROWSER_EXECUTABLE || undefined});
+  browser = await playwright.chromium.connect(ownedBrowser.wsEndpoint());
+  context = await browser.newContext({viewport: {width: 1512, height: 982}, reducedMotion: 'reduce'});
   const external = [], errors = [];
   await context.route('**/*', route => {
     if (new URL(route.request().url()).origin === origin) return route.continue();
@@ -175,14 +176,21 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
   page.on('pageerror', error => errors.push(error.message));
-  await page.clock.install();
   await page.goto(origin);
   await exercise(page);
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
   console.log('PASS chapter restore eligibility, cancellation without writes, selected chapter only, both snapshots, reload and rollback');
 } finally {
+  await context?.close();
   await browser?.close();
+  if (ownedBrowser) {
+    const child = ownedBrowser.process();
+    const releaseLogs = () => {child.stdout?.destroy(); child.stderr?.destroy();};
+    child.once('exit', releaseLogs);
+    if (child.exitCode !== null || child.signalCode !== null) releaseLogs();
+    try {await ownedBrowser.close();} finally {child.removeListener('exit', releaseLogs);}
+  }
   if (runtime) {
     await runtime.close();
     if (runtime.server.listening) await new Promise(resolve => runtime.server.close(resolve));

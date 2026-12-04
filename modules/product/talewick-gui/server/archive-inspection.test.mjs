@@ -155,7 +155,9 @@ test('comparison preserves missing-title semantics and handles empty history wit
   assert.match(unknown, /存稿的书名记录不全，无法核对书名。/);
   assert.doesNotMatch(unknown, /书名变更/);
   const empty = compare(archive, 2);
-  assert.equal((empty.match(/新增章节/g) ?? []).length, archive.manuscript.chapters.length);
+  // Count per-chapter additions, not the new overview/category labels.
+  assert.deepEqual([...empty.matchAll(/<p[^>]*>新增章节 · 包内当前稿第 (\d+) 章<\/p>/g)].map(match => Number(match[1])),
+    archive.manuscript.chapters.map((_, index) => index + 1));
   assert.doesNotMatch(empty, /aria-label="包内历史正文"/);
   assert.deepEqual(paragraphs(empty).map(body => body.replace(/<\/?ins>/g, '')),
     archive.manuscript.chapters.map(chapter => escaped(chapter.body)));
