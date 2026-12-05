@@ -66,7 +66,7 @@ function buttons(html) {
 
 test('whole restore preview deletes current title and text and inserts saved title and text', () => {
   const html = render();
-  assert.ok(html.includes('从当前稿到来源存稿'));
+  assert.ok(html.includes('从当前稿到拟恢复稿件'));
   assert.deepEqual(marked(html, 'del'), ['现书名', '拉']);
   assert.deepEqual(marked(html, 'ins'), ['旧书名', '推']);
 });
@@ -81,6 +81,9 @@ test('an untitled legacy snapshot uses the current book title in the comparison'
   delete plan.source.title;
   const html = render(plan);
   assert.ok(html.includes('沿用当前书名「现书名」'));
+  assert.ok(html.includes('从当前稿到拟恢复稿件（沿用当前书名）'));
+  const emptyTitlePlan = makePlan(); emptyTitlePlan.source.title = '';
+  assert.ok(render(emptyTitlePlan).includes('从当前稿到拟恢复稿件（沿用当前书名）'));
   assert.deepEqual(marked(html, 'del'), ['拉']);
   assert.deepEqual(marked(html, 'ins'), ['推']);
   assert.doesNotMatch(html, /无法核对书名|书名变更|undefined/);

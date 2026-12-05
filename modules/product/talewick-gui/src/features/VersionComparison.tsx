@@ -5,6 +5,7 @@ import {Select, SelectItem} from '@/components/base/select/select';
 import {buildComparisonOverview, filterComparisonEntries, type ChangeFilter, type ComparisonEntry} from '@/model/comparison-overview';
 import {diffVersionText} from '@/model/version-text-diff';
 import type {Chapter, Version} from '@/model/types';
+import {ComparisonReportExport} from './ComparisonReportExport';
 
 type Labels = {beforeLabel: string; afterLabel: string};
 type BodyProps = Labels & {before?: Chapter; after?: Chapter};
@@ -156,6 +157,7 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
       </p>
       {entries.length > 0 && <p className="text-caption-1-regular text-text-secondary">同一章节可属于多种变化，全部变化按章节去重。</p>}
     </section>
+    <ComparisonReportExport input={{previous, current, currentTitle, compareTitles, beforeLabel, afterLabel}}/>
     {entries.length === 0 && <p className="text-body-2-regular text-text-secondary">
       {compareTitles && titleStatus === 'changed'
         ? '仅书名有变化，章节顺序、章名和正文均相同。'

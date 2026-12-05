@@ -30,6 +30,7 @@ const bundled = await build({
       return <>
         <button onClick={() => setRenders(x=>x+1)}>无内容变化重渲染</button>
         <button onClick={() => setAfter(items=>items.map((x,i)=>i===0?{...x,body:'替换后的新开头'+longText}:x))}>同身份替换正文</button>
+        <button onClick={() => setAfter(items=>items.map((x,i)=>i===0?{...x,title:"同身份新章名"}:x))}>同身份替换章名</button>
         <button onClick={() => setLabel('替换来源标签')}>替换来源标签</button>
         <button onClick={() => setRestorable(false)}>撤去恢复权限</button>
         <output aria-label="合成恢复调用">{JSON.stringify(calls)}</output>
@@ -94,9 +95,32 @@ try {
   assert.equal(await calls.textContent(), '["c"]', 'filtered restore retains exact underlying chapter ID');
   await page.getByRole('button', {name:'撤去恢复权限',exact:true}).click();
   assert.equal(await page.getByRole('button', {name:'恢复本章',exact:true}).count(), 0);
+  let downloads = 0;
+  page.on('download', () => downloads++);
+  const exportButton = page.getByRole('button', {name:'导出对比报告',exact:true});
+  const report = page.getByRole('region', {name:'对比报告导出预览',exact:true});
+  await exportButton.click();
+  await report.waitFor();
+  assert.equal(downloads, 0, 'preparation cannot download');
+  await page.evaluate(() => {
+    window.originalObjectURL = URL.createObjectURL;
+    URL.createObjectURL = () => {throw new Error('synthetic download failure');};
+  });
+  await report.getByRole('button', {name:'下载 HTML报告',exact:true}).click();
+  await report.getByRole('alert').waitFor();
+  assert.match(await report.getByRole('alert').textContent(), /未能/);
+  assert.equal(downloads, 0);
+  await page.evaluate(() => {URL.createObjectURL = window.originalObjectURL;delete window.originalObjectURL;});
+  await report.getByRole('button', {name:'取消报告导出',exact:true}).click();
+  await report.waitFor({state:'hidden'});
+  await exportButton.click();
+  await report.waitFor();
+  await page.getByRole('button', {name:'同身份替换章名',exact:true}).click();
+  await report.waitFor({state:'hidden'});
+  assert.equal(downloads, 0, 'cancellation and source replacement never download stale reports');
   assert.deepEqual(requests, [], 'isolated lifecycle fixture makes no network requests');
   assert.deepEqual(errors, []);
-  console.log('PASS comparison session: equivalent rerender preserves filters; same-ID text and label changes reset filters/expanded bodies; filtered restore passes exact ID; read-only removes restore');
+  console.log('PASS comparison session: equivalent rerender preserves filters; same-ID text and label changes reset filters/expanded bodies; filtered restore passes exact ID; read-only removes restore; report preparation/cancel are inert, download failure explicit, same-ID source change discards prepared report');
 } finally {
   await context?.close();
   await browser?.close();
