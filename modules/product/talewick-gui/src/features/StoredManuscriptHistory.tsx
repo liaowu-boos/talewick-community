@@ -16,9 +16,9 @@ export function StoredManuscriptHistory({project}: {project: Project}) {
   const [exportPlan, setExportPlan] = useState<VersionExportPlan | null>(null);
   const selected = project.versions.find(version => version.id === selectedId) ?? project.versions.at(-1);
 
-  function download(format: 'txt' | 'md', title?: string) {
+  function download(format: 'txt' | 'md', title?: string, chapterIds?: readonly string[]) {
     if (!exportPlan) return false;
-    const file = renderVersionExport(project, exportPlan, format, title);
+    const file = renderVersionExport(project, exportPlan, format, title, chapterIds);
     if (!file) return false;
     try { downloadText(file.filename, file.text); return true; } catch { return false; }
   }

@@ -66,17 +66,17 @@ test('named snapshot identifies its label and original title without a title rep
     assert.ok(html.includes(text), text);
   }
   assert.match(html, /aria-label="导出所选存稿"/);
-  assert.doesNotMatch(html, /<input\b|存稿未记录书名|请填写导出书名/);
+  assert.doesNotMatch(html, /<input\b(?![^>]*type="checkbox")|存稿未记录书名|请填写导出书名/);
   assertDownloads(html, false);
 });
 
 for (const [kind, title] of [['absent', undefined], ['empty', ''], ['whitespace', ' \t\n ']]) {
   test(`${kind} snapshot title shows an empty explicit-title input and disables both downloads`, () => {
     const html = render(title);
-    for (const text of ['存稿未记录书名', '导出书名', '仅用于本次导出', '不会补写存稿']) {
+    for (const text of [title === undefined ? '存稿未记录书名' : '存稿书名为空白', '导出书名', '仅用于本次导出', '不会补写存稿']) {
       assert.ok(html.includes(text), text);
     }
-    const inputs = [...html.matchAll(/<input\b([^>]*)>/g)];
+    const inputs = [...html.matchAll(/<input\b([^>]*)>/g)].filter(([, attrs]) => !/type="checkbox"/.test(attrs));
     assert.equal(inputs.length, 1, 'one explicit title field');
     assert.match(inputs[0][1], /\svalue=""/);
     assertDownloads(html, true);
@@ -88,5 +88,6 @@ test('blocked named snapshot disables both downloads, explains staleness and per
   assertDownloads(html, true);
   assert.match(html, /role="alert"[^>]*>[^<]*所选存稿已变化或已移除/);
   assert.ok(html.includes('请返回存稿并重新打开导出'));
-  assert.doesNotMatch(html, /<input\b/);
+  assert.doesNotMatch(html, /<input\b(?![^>]*type="checkbox")/);
+  for (const [, attrs] of html.matchAll(/<input\b([^>]*)>/g)) assert.match(attrs, disabledAttribute);
 });

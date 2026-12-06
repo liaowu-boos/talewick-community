@@ -451,9 +451,9 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
     setVersionExportPlan(plan);
   }
 
-  function downloadSavedVersion(format: 'txt' | 'md', missingTitle?: string): boolean {
+  function downloadSavedVersion(format: 'txt' | 'md', missingTitle?: string, chapterIds?: readonly string[]): boolean {
     if (!versionExportPreview || selectedVersion?.id !== versionExportPreview.version.id) return false;
-    const result = renderVersionExport(project, versionExportPreview, format, missingTitle);
+    const result = renderVersionExport(project, versionExportPreview, format, missingTitle, chapterIds);
     if (!result) return false;
     try { downloadText(result.filename, result.text); }
     catch { return false; }

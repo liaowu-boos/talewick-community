@@ -1,5 +1,5 @@
 import { exportManuscript } from './store.ts';
-import type { Project, Version } from './types.ts';
+import type { Chapter, Project, Version } from './types.ts';
 
 export interface VersionExportPlan {
   projectId: string;
@@ -34,6 +34,31 @@ export function canExportVersion(project: Project, plan: VersionExportPlan): boo
   return version !== null && JSON.stringify(version) === JSON.stringify(plan.version);
 }
 
+/** Select by ID, retain snapshot order, and expose only detached manuscript fields.
+ * This projects the plan; renderVersionExport separately checks the live source.
+ */
+export function selectExportChapters(plan: VersionExportPlan, chapterIds?: readonly string[]): Chapter[] | null {
+  const chapters = plan?.version?.chapters;
+  if (!Array.isArray(chapters) || chapters.length === 0) return null;
+  const available = new Set<string>();
+  for (const chapter of chapters) {
+    if (!chapter || typeof chapter.id !== 'string' || !chapter.id || available.has(chapter.id) ||
+        typeof chapter.title !== 'string' || typeof chapter.body !== 'string') return null;
+    available.add(chapter.id);
+  }
+  let selected: Set<string> | undefined;
+  if (chapterIds !== undefined) {
+    if (!Array.isArray(chapterIds) || chapterIds.length === 0) return null;
+    selected = new Set<string>();
+    for (const id of chapterIds) {
+      if (typeof id !== 'string' || !id || selected.has(id) || !available.has(id)) return null;
+      selected.add(id);
+    }
+  }
+  return chapters.filter(chapter => selected === undefined || selected.has(chapter.id))
+    .map(chapter => ({id: chapter.id, title: chapter.title, body: chapter.body}));
+}
+
 function filenamePart(value: string, fallback: string): string {
   const clean = value.replace(/[<>:"/\\|?*\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '')
     .trim().replace(/^[. ]+|[. ]+$/g, '');
@@ -51,13 +76,16 @@ function filenamePart(value: string, fallback: string): string {
 }
 
 export function renderVersionExport(
-  project: Project, plan: VersionExportPlan, format: 'txt' | 'md', missingTitle?: string,
+  project: Project, plan: VersionExportPlan, format: 'txt' | 'md', missingTitle?: string, chapterIds?: readonly string[],
 ): { filename: string; text: string } | null {
   if ((format !== 'txt' && format !== 'md') || !canExportVersion(project, plan)) return null;
+  const chapters = selectExportChapters(plan, chapterIds);
+  if (!chapters) return null;
   const title = plan.version.title?.trim() ? plan.version.title : missingTitle?.trim();
   if (!title) return null;
   return {
-    filename: filenamePart(title, '稿件') + '-' + filenamePart(plan.version.label, '存稿') + '.' + format,
-    text: exportManuscript({ ...project, title }, format, plan.version.chapters),
+    filename: filenamePart(title, '稿件') + '-' + filenamePart(plan.version.label, '存稿')
+      + (chapters.length < plan.version.chapters.length ? '-选章' : '') + '.' + format,
+    text: exportManuscript({ ...project, title }, format, chapters),
   };
 }
