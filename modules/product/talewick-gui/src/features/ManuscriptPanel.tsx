@@ -393,10 +393,10 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
     setForkPlan(plan);
   }
 
-  function confirmVersionFork(title: string): boolean {
+  function confirmVersionFork(title: string, chapterIds?: readonly string[]): boolean {
     if (!forkPreview) return false;
     let newId: string | null = null;
-    flushSync(() => update(next => { newId = appendVersionFork(next, forkPreview, title); }));
+    flushSync(() => update(next => { newId = appendVersionFork(next, forkPreview, title, chapterIds); }));
     if (!newId) return false;
     notify('已从所选存稿新建作品，原作品保持不变。');
     return true;

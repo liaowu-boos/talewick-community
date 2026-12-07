@@ -1,4 +1,7 @@
 import {useState} from 'react';
+import {flushSync} from 'react-dom';
+import {VersionForkPreview} from './VersionForkPreview';
+import {prepareVersionFork, canApplyVersionFork, appendVersionFork, type VersionForkPlan} from '@/model/version-fork';
 import {Button} from '@/components/base/buttons/button';
 import type {Project} from '@/model/types';
 import {canExportVersion, prepareVersionExport, renderVersionExport, type VersionExportPlan} from '@/model/version-export';
@@ -12,6 +15,7 @@ import {VersionExportPreview} from './VersionExportPreview';
  * without silently promoting a historical version into the current manuscript. */
 export function StoredManuscriptHistory({project}: {project: Project}) {
   const {update} = useWorkspace();
+  const [forkPlan, setForkPlan] = useState<VersionForkPlan | null>(null);
   const [selectedId, setSelectedId] = useState(() => project.versions.at(-1)?.id ?? '');
   const [exportPlan, setExportPlan] = useState<VersionExportPlan | null>(null);
   const selected = project.versions.find(version => version.id === selectedId) ?? project.versions.at(-1);
@@ -23,6 +27,15 @@ export function StoredManuscriptHistory({project}: {project: Project}) {
     try { downloadText(file.filename, file.text); return true; } catch { return false; }
   }
 
+  function fork(title: string, chapterIds?: readonly string[]) {
+    if (!forkPlan) return false;
+    let id: string | null = null;
+    flushSync(() => update(state => { id = appendVersionFork(state, forkPlan, title, chapterIds); }));
+    if (!id) return false;
+    setForkPlan(null);
+    return true;
+  }
+
   return <section className="tw-manuscript" aria-label="仅历史存稿的文稿">
     <header className="tw-manuscript-header">
       <h2 className="text-headline-medium">历史存稿</h2>
@@ -32,7 +45,7 @@ export function StoredManuscriptHistory({project}: {project: Project}) {
       })}>收起文稿</Button>
     </header>
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4">
-      <p className="text-body-2-regular text-text-secondary">当前稿没有章节，历史存稿已完整保留。可以逐章阅读或导出所选存稿，当前稿不会自动填入旧稿。</p>
+      <p className="text-body-2-regular text-text-secondary">当前稿没有章节，历史存稿已完整保留。可以逐章阅读、导出或从所选存稿新建独立作品，当前稿不会自动填入旧稿。</p>
       {selected && <>
         <div className="tw-manuscript-version-layout shrink-0">
           <VersionList versions={project.versions} selectedId={selected.id} onSelect={setSelectedId}/>
@@ -43,8 +56,14 @@ export function StoredManuscriptHistory({project}: {project: Project}) {
         </div>
         <Button variant="secondary" disabled={!selected.chapters.length}
           onClick={() => setExportPlan(prepareVersionExport(project, selected.id))}>导出所选存稿</Button>
+        <Button variant="secondary" disabled={!selected.chapters.length}
+          onClick={() => setForkPlan(prepareVersionFork(project, selected.id))}>以此存稿新建作品</Button>
       </>}
     </div>
+    <DialogShell title="从存稿新建作品" open={Boolean(forkPlan)} onClose={() => setForkPlan(null)}>
+      {forkPlan && <VersionForkPreview plan={forkPlan} blocked={!canApplyVersionFork(project, forkPlan)}
+        onConfirm={fork} onCancel={() => setForkPlan(null)}/>}
+    </DialogShell>
     <DialogShell title="导出所选存稿" open={Boolean(exportPlan)} onClose={() => setExportPlan(null)}>
       {exportPlan && <VersionExportPreview key={exportPlan.version.id} plan={exportPlan}
         blocked={!canExportVersion(project, exportPlan)} onDownload={download} onCancel={() => setExportPlan(null)}/>}

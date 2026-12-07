@@ -1,5 +1,6 @@
 import { createId, createProject } from './seed.ts';
 import { snapshotProject } from './store.ts';
+import { selectExportChapters } from './version-export.ts';
 import type { AppState, Project, Version } from './types.ts';
 
 export interface VersionForkPlan {
@@ -40,17 +41,22 @@ export function canApplyVersionFork(project: Project, plan: VersionForkPlan): bo
     && JSON.stringify(source) === JSON.stringify(plan.source);
 }
 
-export function appendVersionFork(state: AppState, plan: VersionForkPlan, title: string): string | null {
+export function appendVersionFork(state: AppState, plan: VersionForkPlan, title: string, chapterIds?: readonly string[]): string | null {
   const name = title.trim();
   const sources = state.projects.filter(project => project.id === plan.projectId);
   if (!name || sources.length !== 1 || !canApplyVersionFork(sources[0], plan) ||
       typeof plan.newProjectId !== 'string' || !plan.newProjectId ||
       state.projects.some(project => project.id === plan.newProjectId)) return null;
 
+  // Reuse the validated, detached selection projection; it retains source order.
+  // Freshness above covers the entire snapshot, including unselected chapters.
+  const chapters = selectExportChapters({projectId: plan.projectId, version: plan.source}, chapterIds);
+  if (!chapters) return null;
+
   const project = createProject('', 'auto');
   project.id = plan.newProjectId;
   project.title = name;
-  project.chapters = plan.source.chapters.map(chapter => ({
+  project.chapters = chapters.map(chapter => ({
     id: createId('chapter'), title: chapter.title, body: chapter.body,
   }));
   project.phase = 'done';
