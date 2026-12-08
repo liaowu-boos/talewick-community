@@ -43,13 +43,29 @@ async function checkStoredProject(page) {
 async function exercise(page) {
   const history = page.getByRole('button', {name: '版本记录', exact: true});
   const dialog = page.getByRole('dialog');
-  const pickSource = version => dialog.getByRole('button').filter({hasText: version.label}).click();
+  const pickSource = version => dialog.getByRole('region', {name:'选择历史版本',exact:true}).getByRole('button').filter({hasText: version.label}).click();
   const compare = dialog.getByRole('button', {name: '对比版本', exact: true});
   const fullText = dialog.getByRole('button', {name: '查看全文', exact: true});
-  const target = dialog.getByRole('combobox', {name: '对比目标', exact: true});
+  const target = dialog.getByRole('region', {name: '存稿对比', exact: true}).getByRole('button', {name: /对比目标$/});
+  const optionLabels = async () => {
+    await target.click();
+    const listbox = page.getByRole('listbox');
+    await listbox.waitFor();
+    const labels = (await listbox.getByRole('option').allTextContents()).map(value => value.trim());
+    await page.keyboard.press('Escape');
+    await listbox.waitFor({state: 'hidden'});
+    return labels;
+  };
+  const chooseLabel = async label => {
+    await target.click();
+    const listbox = page.getByRole('listbox');
+    await listbox.getByRole('option', {name: label, exact: true}).click();
+    await listbox.waitFor({state: 'hidden'});
+  };
   const pickTarget = async version => {
-    const option = target.getByRole('option', {name: new RegExp(version.label)});
-    await target.selectOption({label: await option.evaluate(element => element.label)});
+    const index = project.versions.findIndex(item => item.id === version.id);
+    const duplicate = project.versions.filter(item => item.label === version.label).length > 1;
+    await chooseLabel(duplicate || version.label === '当前稿件' ? `${version.label}（存稿 ${index + 1}）` : version.label);
   };
   const comparison = dialog.getByRole('region', {name: /版本比较/});
   const changedBody = async (before, after) => {
@@ -60,14 +76,14 @@ async function exercise(page) {
   await history.click();
   await pickSource(source);
   await compare.click();
-  assert.equal(await target.inputValue(), 'current');
+  assert.ok((await target.textContent()).includes('当前稿件'));
   await changedBody(chapters[0].body, project.chapters[0].body);
   await pickTarget(rewritten);
   await changedBody(chapters[0].body, rewritten.chapters[0].body);
 
   await pickTarget(reordered);
   for (const [index, chapter] of chapters.entries()) {
-    const moved = comparison.getByRole('heading', {name: chapter.title, exact: true}).locator('..');
+    const moved = comparison.locator('.tw-manuscript-history-change').filter({has: page.locator('h4.font-story').filter({hasText: chapter.title})});
     assert.match(await moved.innerText(), new RegExp(`第\\s*${index + 1}\\s*章.*第\\s*${2 - index}\\s*章`));
   }
   assert.equal(await comparison.locator('del, ins').count(), 0, 'Moving chapters alone does not change their text');
@@ -78,19 +94,19 @@ async function exercise(page) {
   // The former target is now the source. It must no longer be a selectable destination.
   await pickSource(renamed);
   if (!(await target.isVisible())) await compare.click();
-  const selectableLabels = await target.locator('option:enabled').allTextContents();
+  const selectableLabels = await optionLabels();
   assert(!selectableLabels.some(label => label.includes(renamed.label)));
-  assert(!(await target.locator('option:checked').textContent()).includes(renamed.label));
+  assert(!(await target.textContent()).includes(renamed.label));
   await pickTarget(legacy);
   const unknownTitle = await comparison.innerText();
   assert.match(unknownTitle, /未记录|未知|未保存|缺失|记录不全|无法核对/);
   assert(!unknownTitle.includes(project.title), 'A snapshot without a title must not inherit the live title');
 
   await pickSource(longDraft);
-  const autosaves = await target.getByRole('option', {name: /自动保存/}).allTextContents();
+  const autosaves = (await optionLabels()).filter(label => label.includes('自动保存'));
   assert.equal(autosaves.length, 2);
   assert.notEqual(autosaves[0], autosaves[1], 'same-time autosaves need distinct labels');
-  await target.selectOption({label: autosaves[0]});
+  await chooseLabel(autosaves[0]);
   assert.equal(await comparison.getByText(passage, {exact: false}).count(), 0);
   await comparison.locator('summary').click();
   await comparison.locator('del').first().waitFor({state: 'visible'});
@@ -101,14 +117,14 @@ async function exercise(page) {
   await fullText.click();
   await target.waitFor({state: 'hidden'});
   await compare.click();
-  assert.equal(await target.inputValue(), 'current');
+  assert.ok((await target.textContent()).includes('当前稿件'));
   await pickTarget(source);
   await page.keyboard.press('Escape');
   await dialog.waitFor({state: 'hidden'});
   await history.click();
   await pickSource(source);
   await compare.click();
-  assert.equal(await target.inputValue(), 'current');
+  assert.ok((await target.textContent()).includes('当前稿件'));
   await changedBody(chapters[0].body, project.chapters[0].body);
   await page.keyboard.press('Escape');
   await dialog.waitFor({state: 'hidden'});
@@ -116,8 +132,10 @@ async function exercise(page) {
   await checkStoredProject(page);
 }
 
+const width = Number(process.env.TALEWICK_VIEWPORT_WIDTH || 1512);
+assert.ok(Number.isInteger(width) && width >= 320);
 const runsDir = await mkdtemp(path.join(tmpdir(), 'talewick-version-comparison-'));
-let runtime, browser;
+let runtime, browser, context, ownedBrowser;
 try {
   const socket = createServer();
   await new Promise((resolve, reject) => socket.once('error', reject).listen(0, '127.0.0.1', resolve));
@@ -128,10 +146,12 @@ try {
   await new Promise((resolve, reject) => runtime.server.once('error', reject).listen(port, '127.0.0.1', resolve));
   const playwright = process.env.TALEWICK_PLAYWRIGHT_MODULE
     ? await import(pathToFileURL(path.resolve(process.env.TALEWICK_PLAYWRIGHT_MODULE))) : await import('playwright');
-  browser = await playwright.chromium.launch({headless: true, executablePath: process.env.TALEWICK_BROWSER_EXECUTABLE || undefined});
-  const context = await browser.newContext({viewport: {width: 1512, height: 982}, reducedMotion: 'reduce'});
-  const external = [], errors = [];
+  ownedBrowser = await playwright.chromium.launchServer({headless: true, executablePath: process.env.TALEWICK_BROWSER_EXECUTABLE || undefined});
+  browser = await playwright.chromium.connect(ownedBrowser.wsEndpoint());
+  context = await browser.newContext({viewport: {width, height: 982}, reducedMotion: 'reduce'});
+  const external = [], errors = [], mutations = [];
   await context.route('**/*', route => {
+    if (route.request().method() !== 'GET') { mutations.push(route.request().url()); return route.abort(); }
     if (new URL(route.request().url()).origin === origin) return route.continue();
     external.push(route.request().url());
     return route.abort();
@@ -148,9 +168,19 @@ try {
   await exercise(page);
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
+  assert.deepEqual(mutations, []);
   console.log('PASS current and saved targets, source exclusion, reset, chapter order, changed and missing titles, read-only project state');
 } finally {
+  await context?.close();
   await browser?.close();
+  if (ownedBrowser) {
+    const child = ownedBrowser.process();
+    const releaseLogs = () => { child.stdout?.destroy(); child.stderr?.destroy(); };
+    child.once('exit', releaseLogs);
+    if (child.exitCode !== null || child.signalCode !== null) releaseLogs();
+    try { await ownedBrowser.close(); }
+    finally { child.removeListener('exit', releaseLogs); }
+  }
   if (runtime) {
     await runtime.close();
     if (runtime.server.listening) await new Promise(resolve => runtime.server.close(resolve));

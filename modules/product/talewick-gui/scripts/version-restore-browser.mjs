@@ -101,7 +101,7 @@ async function exercise(page) {
   assert.ok((await preview.locator('del').allTextContents()).includes(project.title));
   assert.ok((await preview.locator('ins').allTextContents()).includes(source.title));
   for (const title of [bridge.title, source.chapters[1].title, bay.title, hill.title]) {
-    await preview.getByRole('heading', {name: title, level: 4, exact: true}).waitFor();
+    await preview.locator('h4').filter({hasText: title}).waitFor();
   }
   const previewBodies = await preview.getByRole('region', {name: /正文$/}).locator('p').allTextContents();
   assert.ok(previewBodies.includes(pier.body), 'preview shows the current complete chapter text');
@@ -137,12 +137,13 @@ async function exercise(page) {
   // Comparing a different saved target must still restore the selected source.
   await openVersion(source);
   await dialog.getByRole('button', {name: '对比版本', exact: true}).click();
-  const target = dialog.getByRole('combobox', {name: '对比目标', exact: true});
-  await target.selectOption(`saved:${alternate.id}`);
+  const target = dialog.getByRole('button', {name: /对比目标/});
+  await target.click();
+  await page.getByRole('listbox').getByRole('option', {name:alternate.label,exact:true}).click();
   const comparison = dialog.getByRole('region', {name: /版本比较/});
   assert.ok((await comparison.locator('ins').allTextContents()).includes(alternate.chapters[0].body),
     'the selected comparison target is actually displayed');
-  await dialog.getByRole('button', {name: `恢复来源版本「${source.label}」`, exact: true}).click();
+  await dialog.getByRole('button', {name: `恢复列表所选存稿「${source.label}」`, exact: true}).click();
   await preview.waitFor();
   assert.deepEqual(await readProject(page), rollbackReloaded);
   const restoredSource = await confirmRestore(rollbackReloaded, source);

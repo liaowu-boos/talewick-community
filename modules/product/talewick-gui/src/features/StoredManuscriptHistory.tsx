@@ -1,3 +1,4 @@
+import {SavedVersionComparison} from './SavedVersionComparison';
 import {useState} from 'react';
 import {flushSync} from 'react-dom';
 import {VersionForkPreview} from './VersionForkPreview';
@@ -15,10 +16,13 @@ import {VersionExportPreview} from './VersionExportPreview';
  * without silently promoting a historical version into the current manuscript. */
 export function StoredManuscriptHistory({project}: {project: Project}) {
   const {update} = useWorkspace();
+  const [comparisonSourceId, setComparisonSourceId] = useState<string | null>(null);
   const [forkPlan, setForkPlan] = useState<VersionForkPlan | null>(null);
   const [selectedId, setSelectedId] = useState(() => project.versions.at(-1)?.id ?? '');
   const [exportPlan, setExportPlan] = useState<VersionExportPlan | null>(null);
   const selected = project.versions.find(version => version.id === selectedId) ?? project.versions.at(-1);
+
+  const comparisonSource = project.versions.find(version => version.id === comparisonSourceId);
 
   function download(format: 'txt' | 'md', title?: string, chapterIds?: readonly string[]) {
     if (!exportPlan) return false;
@@ -54,12 +58,17 @@ export function StoredManuscriptHistory({project}: {project: Project}) {
             <div key={selected.id} className="tw-manuscript-version-body"><SavedManuscriptPreview version={selected}/></div>
           </div>
         </div>
+        <Button variant="secondary" onClick={() => setComparisonSourceId(selected.id)}>对比所选存稿</Button>
         <Button variant="secondary" disabled={!selected.chapters.length}
           onClick={() => setExportPlan(prepareVersionExport(project, selected.id))}>导出所选存稿</Button>
         <Button variant="secondary" disabled={!selected.chapters.length}
           onClick={() => setForkPlan(prepareVersionFork(project, selected.id))}>以此存稿新建作品</Button>
       </>}
     </div>
+    <DialogShell title="历史存稿对比" open={comparisonSourceId !== null} onClose={() => setComparisonSourceId(null)}>
+      {comparisonSource ? <SavedVersionComparison source={comparisonSource} project={project}/>
+        : <p role="alert">所选来源存稿已移除，请关闭后重新选择。</p>}
+    </DialogShell>
     <DialogShell title="从存稿新建作品" open={Boolean(forkPlan)} onClose={() => setForkPlan(null)}>
       {forkPlan && <VersionForkPreview plan={forkPlan} blocked={!canApplyVersionFork(project, forkPlan)}
         onConfirm={fork} onCancel={() => setForkPlan(null)}/>}

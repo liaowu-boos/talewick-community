@@ -1,3 +1,4 @@
+import {SavedVersionComparison} from './SavedVersionComparison';
 import { makeGoalImprovementPolicy } from '@/model/goal-improvement-policy';
 import type { GoalImprovementPolicy } from '@/model/types';
 import { flushSync } from 'react-dom';
@@ -20,7 +21,7 @@ import {
   renameVersion, rejectPendingEdits, prepareVersionRestore, canApplyVersionRestore, applyVersionRestore, type VersionRestorePlan, saveEditorVersion, snapshotProject, undoEditing, updateChapter, wholeQualityAdoptionGroups,
 } from '@/model/store';
 import { manuscriptRevision, runtimeBusy, wholeRevisionDispositionLabel, wholeRevisionRereadPresentation, wholeRevisionRereadReport } from '@/model/runtime';
-import type { Chapter, CompareMode, DocMode, PendingEdit, Project, QuoteSource, RuntimeBinding, RuntimeResult, Version } from '@/model/types';
+import type { Chapter, CompareMode, DocMode, PendingEdit, Project, QuoteSource, RuntimeBinding, RuntimeResult } from '@/model/types';
 import { getEditStart } from '@/model/revision-anchor';
 import { cx } from '@/utils/cx';
 import { useWorkspace } from '@/features/context';
@@ -661,7 +662,7 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
       <div className="mb-6 flex items-center gap-4 rounded-3xl border border-border-button-default bg-tw-glass p-4"><RiFileTextLine className="size-8 text-tw-warm" /><div><p className="text-headline-medium">{project.title}</p><p className="text-body-2-regular text-text-secondary">{project.chapters.length} 章 · {hanCharacterCount(project.chapters.map(item => item.body).join('')).toLocaleString()} 汉字</p></div></div>
       <div className="grid grid-cols-2 gap-4">{(['txt', 'md'] as const).map(format => <Button key={format} variant="secondary" leadingIcon={RiDownload2Line} onClick={() => { downloadText(`${project.title}.${format}`, exportManuscript(project, format)); setDialog(null); notify('稿件已导出。'); }}>{format === 'txt' ? '纯文本 TXT' : 'Markdown'}</Button>)}</div>
     </DialogShell>
-    <DialogShell title={versionExportPreview ? '导出所选存稿' : checkpointPreview ? '保存命名存稿' : forkPreview ? '从存稿新建作品' : wholePreview ? '恢复整稿' : preview ? '恢复一个章节' : dialog === 'report-version' ? '查看对应存稿' : '每一次落笔，都有迹可循。'} description={preview || wholePreview || forkPreview || checkpointPreview || versionExportPreview ? undefined : dialog === 'report-version' ? '只读查看存稿及其评阅报告。' : '恢复历史版本时，当前稿件也会保留一份副本。'} open={versionDialogOpen} onClose={() => { setRestorePlan(null); setWholeRestorePlan(null); setForkPlan(null); setCheckpointPlan(null); setVersionExportPlan(null); setDialog(null); }} className="tw-manuscript-version-dialog" footer={preview || wholePreview || forkPreview || checkpointPreview || versionExportPreview ? undefined : dialog === 'report-version' ? <>{selectedVersion && <Button variant="secondary" leadingIcon={RiDownload2Line} onClick={previewVersionExport}>导出所选存稿</Button>}<Button onClick={() => setDialog(null)}>返回当前稿</Button></> : selectedVersion ? <><Button variant="ghost" leadingIcon={RiDownload2Line} onClick={previewVersionExport}>导出所选存稿</Button><Button variant="secondary" onClick={previewVersionFork}>以此存稿新建作品</Button><Button variant="primary" leadingIcon={RiHistoryLine} disabled={JSON.stringify(selectedVersion.chapters) === JSON.stringify(project.chapters) && (!selectedVersion.title || selectedVersion.title === project.title)} onClick={previewVersionRestore}>{versionCompare ? `恢复来源版本「${selectedVersion.label}」` : '恢复此版本'}</Button></> : undefined}>
+    <DialogShell title={versionExportPreview ? '导出所选存稿' : checkpointPreview ? '保存命名存稿' : forkPreview ? '从存稿新建作品' : wholePreview ? '恢复整稿' : preview ? '恢复一个章节' : dialog === 'report-version' ? '查看对应存稿' : '每一次落笔，都有迹可循。'} description={preview || wholePreview || forkPreview || checkpointPreview || versionExportPreview ? undefined : dialog === 'report-version' ? '只读查看存稿及其评阅报告。' : '恢复历史版本时，当前稿件也会保留一份副本。'} open={versionDialogOpen} onClose={() => { setRestorePlan(null); setWholeRestorePlan(null); setForkPlan(null); setCheckpointPlan(null); setVersionExportPlan(null); setDialog(null); }} className="tw-manuscript-version-dialog" footer={preview || wholePreview || forkPreview || checkpointPreview || versionExportPreview ? undefined : dialog === 'report-version' ? <>{selectedVersion && <Button variant="secondary" leadingIcon={RiDownload2Line} onClick={previewVersionExport}>导出所选存稿</Button>}<Button onClick={() => setDialog(null)}>返回当前稿</Button></> : selectedVersion ? <><Button variant="ghost" leadingIcon={RiDownload2Line} onClick={previewVersionExport}>导出所选存稿</Button><Button variant="secondary" onClick={previewVersionFork}>以此存稿新建作品</Button><Button variant="primary" leadingIcon={RiHistoryLine} disabled={JSON.stringify(selectedVersion.chapters) === JSON.stringify(project.chapters) && (!selectedVersion.title || selectedVersion.title === project.title)} onClick={previewVersionRestore}>{versionCompare ? `恢复列表所选存稿「${selectedVersion.label}」` : '恢复此版本'}</Button></> : undefined}>
       {dialog === 'versions' && !preview && !wholePreview && !forkPreview && !checkpointPreview && !versionExportPreview &&
         <div className="mb-4 flex"><Button variant="secondary" leadingIcon={RiSaveLine} onClick={previewCheckpoint}>保存当前稿件为新存稿</Button></div>}
       {versionExportPreview ? <VersionExportPreview key={versionExportPreview.version.id} plan={versionExportPreview}
@@ -680,7 +681,7 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
         pendingCount={allPending.filter(edit => edit.chapterId === preview.current.id).length}
         onCancel={() => setRestorePlan(null)} onConfirm={confirmChapterRestore} />
         : selectedVersion ? <div className="tw-manuscript-version-layout"><VersionList versions={project.versions} selectedId={selectedVersion.id} onSelect={setVersionId} />
-        <div className="tw-manuscript-version-preview"><div className="tw-manuscript-version-preview-header"><h3 className="min-w-0 break-words text-headline-medium">{selectedVersion.label}</h3><Button variant="secondary" size="small" aria-pressed={versionCompare} onClick={() => setVersionCompare(value => !value)}>{versionCompare ? '查看全文' : '对比版本'}</Button></div><div key={`${selectedVersion.id}:${versionCompare}`} className="tw-manuscript-version-body">
+        <div className="tw-manuscript-version-preview"><div className="tw-manuscript-version-preview-header"><h3 className="min-w-0 break-words text-headline-medium">{selectedVersion.label}</h3><Button variant="secondary" size="small" aria-pressed={versionCompare} onClick={() => { setVersionId(selectedVersion.id); setVersionCompare(value => !value); }}>{versionCompare ? '查看全文' : '对比版本'}</Button></div><div key={`${selectedVersion.id}:${versionCompare}`} className="tw-manuscript-version-body">
           {dialog === 'versions' && <VersionLabelEditor key={`label:${selectedVersion.id}`} version={selectedVersion} onRename={renameSavedVersion} />}
           {versionDialogOpen && <SavedVersionReports key={`reports:${selectedVersion.id}`} project={project} version={selectedVersion} history={history} hasUnsavedDraft={hasUnsavedDraft}
             reportId={dialog === 'report-version' && reportTarget?.versionId === selectedVersion.id ? reportTarget.reportId : undefined}/>}
@@ -950,37 +951,5 @@ function Suggestion({ edit, number, valid, onAccept, onReject }: { edit: Pending
     <div className="tw-manuscript-suggestion-main"><span className="text-title-3-regular text-tw-warm">{String(number).padStart(2, '0')}</span><div className="min-w-0 flex-1"><p className="text-body-medium text-text-primary">{edit.reason}</p>{edit.status === 'pending' && !valid && <p className="mt-2 text-body-2-regular text-text-error-primary">原文已变化，请保留当前稿后重新提出建议。</p>}</div></div>
     {expanded && <div className="tw-manuscript-suggestion-detail"><div><span className="text-caption-1-medium text-text-tertiary">原文</span><p className="mt-2 whitespace-pre-wrap font-story text-headline-regular text-text-secondary">{edit.before}</p></div><div><span className="text-caption-1-medium text-tw-warm">建议</span><p className="mt-2 whitespace-pre-wrap font-story text-headline-regular text-text-primary">{edit.after}</p></div></div>}
     <div className="tw-manuscript-suggestion-actions"><Button variant="ghost" size="xs" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? '收起详情' : '查看详情'}</Button>{edit.status === 'pending' ? <><Button variant="secondary" size="small" onClick={onReject}>保留原文</Button><Button variant="primary" size="small" leadingIcon={RiCheckLine} disabled={!valid} onClick={onAccept}>采纳修改</Button></> : <span className="text-body-2-medium text-text-secondary">{edit.status === 'accepted' ? '已采纳' : '已保留原文'}</span>}</div>
-  </section>;
-}
-
-function SavedVersionComparison({ source, project, onRestoreChapter }: { source: Version; project: Project; onRestoreChapter?: (chapterId: string) => void }) {
-  const [targetKey, setTargetKey] = useState('current');
-  const others = project.versions.filter(version => version.id !== source.id);
-  const target = others.find(version => `saved:${version.id}` === targetKey);
-  const labelCounts = new Map<string, number>();
-  for (const version of project.versions) labelCounts.set(version.label, (labelCounts.get(version.label) ?? 0) + 1);
-  // Autosaves often have the same label and timestamp. Their positions still distinguish them.
-  const labels = new Map(project.versions.map((version, index) => [
-    version.id, labelCounts.get(version.label) === 1 && version.label !== '当前稿件'
-      ? version.label : `${version.label}（存稿 ${index + 1}）`,
-  ]));
-  const isCurrent = targetKey === 'current';
-
-  return <section aria-label="存稿对比">
-    <label className="mb-4 flex flex-wrap items-center gap-2 text-body-2-medium">
-      对比目标
-      <select aria-label="对比目标" className="max-w-full rounded-lg border border-border-button-default bg-background-primary-default p-2"
-        value={targetKey} onChange={event => setTargetKey(event.target.value)}>
-        <option value="current">当前稿件</option>
-        {others.map(version => <option key={version.id} value={`saved:${version.id}`}>
-          {labels.get(version.id)}
-        </option>)}
-      </select>
-    </label>
-    {isCurrent || target ? <VersionComparison previous={source}
-      current={target ? target.chapters : project.chapters} currentTitle={target ? target.title : project.title}
-      onRestoreChapter={isCurrent ? onRestoreChapter : undefined}
-      compareTitles beforeLabel={labels.get(source.id)} afterLabel={target ? labels.get(target.id) : '当前稿件'} />
-      : <p role="status">所选对比目标已移除，请重新选择。</p>}
   </section>;
 }
