@@ -1,9 +1,11 @@
-import {useState} from 'react';
+import {useLayoutEffect, useRef, useState} from 'react';
 import {Button} from '@/components/base/buttons/button';
 import {Select, SelectItem} from '@/components/base/select/select';
-import {prepareHistoryComparison, canUseHistoryComparison, type HistoryComparisonPlan} from '@/model/history-comparison';
+import {prepareHistoryComparison, canUseHistoryComparison, readHistoryComparisonSide, type HistoryComparisonPlan} from '@/model/history-comparison';
 import type {Project, Version} from '@/model/types';
 import {VersionComparison} from '@/features/VersionComparison';
+import {SavedManuscriptPreview} from '@/features/SavedManuscriptPreview';
+import {cx} from '@/utils/cx';
 
 type Props = {
   source: Version;
@@ -40,15 +42,20 @@ function SavedComparisonSession({source, project, onRestoreChapter}: Props) {
   const [invalidated, setInvalidated] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [generation, setGeneration] = useState(0);
+  const [readingSide, setReadingSide] = useState<'before' | 'after' | null>(null);
   const items = targets(project, session.sourceId);
   const usable = session.plan !== null && canUseHistoryComparison(project, session.plan);
   // Latch invalidation until the author explicitly prepares again, even if data later reverts.
   if (session.plan && !usable && !invalidated) setInvalidated(true);
-  const ready = usable && !invalidated;
+  const reading = usable && !invalidated && session.plan && readingSide
+    ? readHistoryComparisonSide(project, session.plan, readingSide) : null;
+  if (readingSide && usable && !reading && !invalidated) setInvalidated(true);
+  const ready = usable && !invalidated && (!readingSide || reading !== null);
   const selectedTarget = items.some(item => item.id === session.targetKey) ? session.targetKey : null;
 
   function prepare(sourceId: string, targetKey: string) {
     const plan = prepareHistoryComparison(project, sourceId, targetKey);
+    setReadingSide(null);
     setSession({sourceId, targetKey, plan});
     setInvalidated(false);
     setAttempted(true);
@@ -79,13 +86,41 @@ function SavedComparisonSession({source, project, onRestoreChapter}: Props) {
       <p className="wrap-anywhere text-body-2-medium">对比来源：{plan.beforeLabel}</p>
       {plan.targetKey.startsWith('saved:') && <Button type="button" variant="secondary" className="self-start" onClick={() => swap(plan)}>交换对比方向</Button>}
       <p className="text-body-2-regular text-text-secondary">交换方向只影响此处对比和对比报告，外层所选存稿及导出、新建入口不变。</p>
-      <VersionComparison key={generation} previous={plan.source} current={plan.target.chapters}
+      <p className="text-body-2-regular text-text-secondary">阅读全文包含未变化章节。进入阅读会清除已准备的报告，返回差异对比时会重置筛选。</p>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="secondary" onClick={() => setReadingSide('before')}>阅读前侧全文</Button>
+        <Button type="button" variant="secondary" onClick={() => setReadingSide('after')}>阅读后侧全文</Button>
+      </div>
+      {readingSide && reading ? <section aria-label="比较全文阅读" className="flex min-w-0 flex-col gap-3">
+        <Button type="button" variant="secondary" className="self-start" onClick={() => {
+          setReadingSide(null);
+          setGeneration(value => value + 1);
+        }}>返回差异对比</Button>
+        <p className="wrap-anywhere text-body-2-medium">{readingSide === 'before' ? '前侧' : '后侧'}全文 · {reading.label}</p>
+        <p className="wrap-anywhere text-body-2-regular text-text-secondary">{reading.kind === 'saved'
+          ? `历史存稿 · 存稿日期：${reading.version.date || '未记录'}`
+          : '已保存当前稿，不包含未保存编辑；未标注正文保存时间。'}</p>
+        <ComparisonReadingPane key={`${generation}:${readingSide}`} version={reading.version}/>
+      </section> : <VersionComparison key={generation} previous={plan.source} current={plan.target.chapters}
         currentTitle={plan.target.title} compareTitles beforeLabel={plan.beforeLabel} afterLabel={plan.afterLabel}
-        onRestoreChapter={plan.targetKey === 'current' && plan.sourceId === source.id ? onRestoreChapter : undefined}/>
+        onRestoreChapter={plan.targetKey === 'current' && plan.sourceId === source.id ? onRestoreChapter : undefined}/>}
     </> : <>
       {(plan !== null || attempted || items.length > 0) && <p role="alert" className="text-body-2-regular text-text-error-primary">对比来源已变化、移除或无效，请重新选择目标或重新对比。</p>}
       <Button type="button" variant="secondary" className="self-start" disabled={!selectedTarget}
         onClick={() => {if (selectedTarget) prepare(session.sourceId, selectedTarget);}}>重新对比</Button>
     </>}
   </section>;
+}
+
+// Ordinary history already owns the scrolling pane; the history-only dialog needs one here.
+function ComparisonReadingPane({version}: {version: Version}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [parentPane, setParentPane] = useState(false);
+  useLayoutEffect(() => {
+    setParentPane(Boolean(ref.current?.parentElement?.closest('.tw-manuscript-version-body')));
+  }, []);
+  return <div ref={ref} className={cx('min-w-0', !parentPane && 'tw-manuscript-version-body overflow-y-auto overscroll-contain')}
+    style={parentPane ? undefined : {maxHeight: '52dvh'}}>
+    <SavedManuscriptPreview version={version}/>
+  </div>;
 }

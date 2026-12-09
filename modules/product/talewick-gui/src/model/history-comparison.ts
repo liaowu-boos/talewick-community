@@ -77,3 +77,23 @@ export function canUseHistoryComparison(project: Project, plan: HistoryCompariso
     fresh.afterLabel === plan.afterLabel && JSON.stringify(fresh.source) === JSON.stringify(plan.source) &&
     JSON.stringify(fresh.target) === JSON.stringify(plan.target);
 }
+
+/** Read a complete side only while both comparison sources remain valid.
+ * Current text uses an empty date, never updatedAt or an invented snapshot timestamp.
+ */
+export function readHistoryComparisonSide(
+  project: Project, plan: HistoryComparisonPlan, side: 'before' | 'after',
+): {version: Version; label: string; kind: 'current' | 'saved'} | null {
+  if ((side !== 'before' && side !== 'after') || !canUseHistoryComparison(project, plan)) return null;
+  if (side === 'before') return {version: structuredClone(plan.source), label: plan.beforeLabel, kind: 'saved'};
+  if (plan.targetKey === 'current') {
+    return {version: {id: 'current', label: plan.afterLabel, date: '',
+      ...structuredClone(plan.target)}, label: plan.afterLabel, kind: 'current'};
+  }
+  // canUse has just checked this exact target's full metadata and manuscript.
+  // Project only Version fields; unrelated private properties must not enter the reader.
+  const saved = project.versions.find(version => version.id === plan.targetKey.slice('saved:'.length));
+  if (!saved) return null;
+  return {version: {id: saved.id, label: saved.label, date: saved.date,
+    ...structuredClone(plan.target)}, label: plan.afterLabel, kind: 'saved'};
+}

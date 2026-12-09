@@ -41,6 +41,9 @@ function SavedManuscriptSession({version}: {version: Version}) {
       const body = element.closest('.tw-manuscript-version-body');
       element.focus({preventScroll: true});
       if (!body) return;
+      // The reading pane can sit below controls in a scrolling dialog. Make
+      // the pane visible in its ancestors before locating text within it.
+      body.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
       const bodyStyle = getComputedStyle(body);
       const topPadding = parseFloat(bodyStyle.paddingTop) || 0;
       const bodyRect = body.getBoundingClientRect();
