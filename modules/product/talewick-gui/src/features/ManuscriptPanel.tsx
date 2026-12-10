@@ -452,11 +452,11 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
     setVersionExportPlan(plan);
   }
 
-  function downloadSavedVersion(format: 'txt' | 'md', missingTitle?: string, chapterIds?: readonly string[]): boolean {
+  function downloadSavedVersion(format: 'txt' | 'md' | 'html', missingTitle?: string, chapterIds?: readonly string[]): boolean {
     if (!versionExportPreview || selectedVersion?.id !== versionExportPreview.version.id) return false;
     const result = renderVersionExport(project, versionExportPreview, format, missingTitle, chapterIds);
     if (!result) return false;
-    try { downloadText(result.filename, result.text); }
+    try { downloadText(result.filename, result.text, format === 'html' ? 'text/html;charset=utf-8' : undefined); }
     catch { return false; }
     notify('已请求下载所选存稿。');
     return true;

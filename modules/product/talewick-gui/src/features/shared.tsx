@@ -66,8 +66,8 @@ export function formatDate(value: number | string) {
   return new Date(value).toLocaleString('zh-CN', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-export function downloadText(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+export function downloadText(name: string, text: string, mimeType = 'text/plain;charset=utf-8') {
+  const url = URL.createObjectURL(new Blob([text], { type: mimeType }));
   const anchor = document.createElement('a'); anchor.href = url; anchor.download = name; anchor.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

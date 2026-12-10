@@ -78,14 +78,13 @@ test('missing, duplicate and malformed versions cannot prepare an export', () =>
   }
 });
 
-test('changes to any selected version field, missing sources and wrong projects expire a frozen plan', () => {
+test('changes to selected manuscript fields, missing sources and wrong projects expire a frozen plan', () => {
   for (const mutate of [
     p => { p.id += 'other'; }, p => { p.versions.shift(); },
     p => { p.versions.push(copy(p.versions[0])); }, p => { p.versions[0].id += 'other'; },
     p => { p.versions[0].label += '改'; }, p => { p.versions[0].date += '改'; },
     p => { p.versions[0].title += '改'; }, p => { p.versions[0].chapters.reverse(); },
     p => { p.versions[0].chapters[0].body += '改'; }, p => { p.versions[0].chapters[0].title += '改'; },
-    p => { p.versions[0].privateNote += '改'; },
   ]) {
     const p = fixture(), plan = prepareVersionExport(p, 'first');
     mutate(p); const before = copy(p);
@@ -107,7 +106,7 @@ test('current manuscript, suggestions, task and another version can change witho
   const before = copy(p);
   assert.equal(canExportVersion(p, plan), true);
   assert.deepEqual(renderVersionExport(p, plan, 'md'), expected);
-  assert.equal(renderVersionExport(p, plan, 'html'), null);
+  assert.equal(renderVersionExport(p, plan, 'pdf'), null);
   assert.deepEqual(p, before);
 });
 
@@ -131,4 +130,18 @@ test('filenames remove unsafe characters and bound Unicode byte length with the 
   }
   const p = fixture(), result = renderVersionExport(p, prepareVersionExport(p, 'second'), 'md');
   assert.equal(result.filename, '另一书名-修订稿.md');
+});
+
+test('private metadata changes neither expire manuscript snapshots nor enter exported files', () => {
+  const p = fixture(), plan = prepareVersionExport(p, 'first');
+  const formats = ['txt', 'md', 'html'];
+  const before = formats.map(format => renderVersionExport(p, plan, format));
+  assert.equal(Object.hasOwn(plan.version, 'privateNote'), false);
+  p.versions[0].privateNote = 'CHANGED_PRIVATE_NOTE_MUST_NOT_EXPORT';
+  assert.equal(canExportVersion(p, plan), true);
+  for (const [index, format] of formats.entries()) {
+    const result = renderVersionExport(p, plan, format);
+    assert.deepEqual(result, before[index]);
+    assert.equal(result.text.includes(p.versions[0].privateNote), false);
+  }
 });

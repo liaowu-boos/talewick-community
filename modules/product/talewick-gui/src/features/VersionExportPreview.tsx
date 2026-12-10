@@ -7,7 +7,7 @@ import {selectExportChapters, type VersionExportPlan} from '@/model/version-expo
 type Props = {
   plan: VersionExportPlan;
   blocked: boolean;
-  onDownload: (format: 'txt' | 'md', missingTitle?: string, chapterIds?: readonly string[]) => boolean;
+  onDownload: (format: 'txt' | 'md' | 'html', missingTitle?: string, chapterIds?: readonly string[]) => boolean;
   onCancel: () => void;
 };
 
@@ -36,7 +36,7 @@ function VersionExportSession({plan, blocked, onDownload, onCancel}: Props) {
     setDownloadState('idle');
   }
 
-  function download(format: 'txt' | 'md') {
+  function download(format: 'txt' | 'md' | 'html') {
     if (disabled || !chapters) return;
     setDownloadState('idle');
     try {
@@ -91,9 +91,11 @@ function VersionExportSession({plan, blocked, onDownload, onCancel}: Props) {
       ? <p role="alert" className="text-body-medium text-text-error-primary">所选存稿已变化或已移除，请返回存稿并重新打开导出。</p>
       : downloadState === 'failed' && <p role="alert" className="text-body-medium text-text-error-primary">未能下载，请重试或返回存稿重新打开导出。</p>}
     {!blocked && downloadState === 'requested' && <p role="status" className="text-body-2-regular">已发起下载，请在浏览器下载列表中确认。</p>}
+    <p className="text-body-2-regular text-text-secondary">HTML阅读包可离线按目录阅读和打印。文件包含正文，请私密保存；选章阅读包不是完整稿件备份。</p>
     <div className="flex flex-wrap gap-2">
       <Button type="button" variant="primary" disabled={disabled} onClick={() => download('md')}>下载 Markdown</Button>
       <Button type="button" variant="secondary" disabled={disabled} onClick={() => download('txt')}>下载 TXT</Button>
+      <Button type="button" variant="secondary" disabled={disabled} onClick={() => download('html')}>下载 HTML阅读包</Button>
       <Button type="button" variant="ghost" onClick={onCancel}>返回存稿</Button>
     </div>
   </section>;

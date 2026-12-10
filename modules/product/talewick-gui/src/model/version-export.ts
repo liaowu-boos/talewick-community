@@ -1,4 +1,5 @@
 import { exportManuscript } from './store.ts';
+import { renderVersionHtml } from './version-html.ts';
 import type { Chapter, Project, Version } from './types.ts';
 
 export interface VersionExportPlan {
@@ -6,32 +7,34 @@ export interface VersionExportPlan {
   version: Version;
 }
 
-function readExportVersion(project: Project, versionId: string): Version | null {
-  const matches = project.versions.filter(version => version?.id === versionId);
-  if (matches.length !== 1) return null;
-  const version = matches[0];
-  if (typeof version.id !== 'string' || !version.id ||
+/** Validate and copy only manuscript fields; never enumerate runtime/private data. */
+function copyExportVersion(version: Version): Version | null {
+  if (!version || typeof version.id !== 'string' || !version.id.trim() ||
       typeof version.label !== 'string' || typeof version.date !== 'string' ||
-      (version.title !== undefined && typeof version.title !== 'string') ||
-      !Array.isArray(version.chapters) || !version.chapters.length) return null;
-  const ids = new Set<string>();
-  for (const chapter of version.chapters) {
-    if (!chapter || typeof chapter.id !== 'string' || !chapter.id || ids.has(chapter.id) ||
-        typeof chapter.title !== 'string' || typeof chapter.body !== 'string') return null;
-    ids.add(chapter.id);
-  }
-  return version;
+      (version.title !== undefined && typeof version.title !== 'string')) return null;
+  const chapters = selectExportChapters({projectId: '', version});
+  if (!chapters) return null;
+  return {id: version.id, label: version.label, date: version.date,
+    ...(version.title === undefined ? {} : {title: version.title}), chapters};
+}
+
+function readExportVersion(project: Project, versionId: string): Version | null {
+  if (!project || !Array.isArray(project.versions)) return null;
+  const matches = project.versions.filter(version => version?.id === versionId);
+  return matches.length === 1 ? copyExportVersion(matches[0]) : null;
 }
 
 export function prepareVersionExport(project: Project, versionId: string): VersionExportPlan | null {
   const version = readExportVersion(project, versionId);
-  return version ? { projectId: project.id, version: structuredClone(version) } : null;
+  return version ? { projectId: project.id, version } : null;
 }
 
 export function canExportVersion(project: Project, plan: VersionExportPlan): boolean {
-  if (project.id !== plan.projectId) return false;
-  const version = readExportVersion(project, plan.version.id);
-  return version !== null && JSON.stringify(version) === JSON.stringify(plan.version);
+  if (!project || !plan || project.id !== plan.projectId) return false;
+  const snapshot = copyExportVersion(plan.version);
+  if (!snapshot) return false;
+  const version = readExportVersion(project, snapshot.id);
+  return version !== null && JSON.stringify(version) === JSON.stringify(snapshot);
 }
 
 /** Select by ID, retain snapshot order, and expose only detached manuscript fields.
@@ -42,7 +45,7 @@ export function selectExportChapters(plan: VersionExportPlan, chapterIds?: reado
   if (!Array.isArray(chapters) || chapters.length === 0) return null;
   const available = new Set<string>();
   for (const chapter of chapters) {
-    if (!chapter || typeof chapter.id !== 'string' || !chapter.id || available.has(chapter.id) ||
+    if (!chapter || typeof chapter.id !== 'string' || !chapter.id.trim() || available.has(chapter.id) ||
         typeof chapter.title !== 'string' || typeof chapter.body !== 'string') return null;
     available.add(chapter.id);
   }
@@ -51,7 +54,7 @@ export function selectExportChapters(plan: VersionExportPlan, chapterIds?: reado
     if (!Array.isArray(chapterIds) || chapterIds.length === 0) return null;
     selected = new Set<string>();
     for (const id of chapterIds) {
-      if (typeof id !== 'string' || !id || selected.has(id) || !available.has(id)) return null;
+      if (typeof id !== 'string' || !id.trim() || selected.has(id) || !available.has(id)) return null;
       selected.add(id);
     }
   }
@@ -76,9 +79,9 @@ function filenamePart(value: string, fallback: string): string {
 }
 
 export function renderVersionExport(
-  project: Project, plan: VersionExportPlan, format: 'txt' | 'md', missingTitle?: string, chapterIds?: readonly string[],
+  project: Project, plan: VersionExportPlan, format: 'txt' | 'md' | 'html', missingTitle?: string, chapterIds?: readonly string[],
 ): { filename: string; text: string } | null {
-  if ((format !== 'txt' && format !== 'md') || !canExportVersion(project, plan)) return null;
+  if ((format !== 'txt' && format !== 'md' && format !== 'html') || !canExportVersion(project, plan)) return null;
   const chapters = selectExportChapters(plan, chapterIds);
   if (!chapters) return null;
   const title = plan.version.title?.trim() ? plan.version.title : missingTitle?.trim();
@@ -86,6 +89,8 @@ export function renderVersionExport(
   return {
     filename: filenamePart(title, '稿件') + '-' + filenamePart(plan.version.label, '存稿')
       + (chapters.length < plan.version.chapters.length ? '-选章' : '') + '.' + format,
-    text: exportManuscript({ ...project, title }, format, chapters),
+    text: format === 'html' ? renderVersionHtml(plan.version, title, chapters)
+      // exportManuscript reads only title when explicit chapters are supplied.
+      : exportManuscript({title} as Project, format, chapters),
   };
 }

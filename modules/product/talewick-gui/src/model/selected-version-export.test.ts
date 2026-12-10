@@ -58,7 +58,7 @@ test('empty, duplicate, unknown and malformed requested IDs fail instead of sile
     assert.equal(selectExportChapters(plan, ids), null);
     assert.equal(renderVersionExport(project, plan, 'txt', undefined, ids), null);
   }
-  assert.equal(renderVersionExport(project, plan, 'html' as 'txt', undefined, ['current']), null);
+  assert.equal(renderVersionExport(project, plan, 'pdf' as 'txt', undefined, ['current']), null);
 });
 
 test('same names, empty names and special IDs select by ID without dropping empty bodies', () => {

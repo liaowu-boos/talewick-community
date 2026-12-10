@@ -24,11 +24,11 @@ export function StoredManuscriptHistory({project}: {project: Project}) {
 
   const comparisonSource = project.versions.find(version => version.id === comparisonSourceId);
 
-  function download(format: 'txt' | 'md', title?: string, chapterIds?: readonly string[]) {
+  function download(format: 'txt' | 'md' | 'html', title?: string, chapterIds?: readonly string[]) {
     if (!exportPlan) return false;
     const file = renderVersionExport(project, exportPlan, format, title, chapterIds);
     if (!file) return false;
-    try { downloadText(file.filename, file.text); return true; } catch { return false; }
+    try { downloadText(file.filename, file.text, format === 'html' ? 'text/html;charset=utf-8' : undefined); return true; } catch { return false; }
   }
 
   function fork(title: string, chapterIds?: readonly string[]) {
