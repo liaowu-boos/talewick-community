@@ -138,6 +138,8 @@ export interface Project {
   importedBaseline?: ImportedBaseline;
   /** A new local copy from a manuscript archive; not a review result. */
   archiveImportedAt?: string;
+  /** A local text manuscript import; never evidence of review or model generation. */
+  textImportedAt?: string;
 }
 
 export type RuntimeEngine = 'ai-sdk' | 'fixed';

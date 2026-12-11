@@ -108,6 +108,7 @@ function readProject(value: unknown): Project | null {
     runtimeHistory: list(value.runtimeHistory).map(readRuntimeTask).filter((task): task is RuntimeTask => Boolean(task && task.projectId === text(value.id))),
     importedBaseline: readImportedBaseline(value.importedBaseline),
     archiveImportedAt: text(value.archiveImportedAt) || undefined,
+    textImportedAt: text(value.textImportedAt) || undefined,
   };
 }
 
