@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
-import type { AppState } from '@/model/types';
+import type { AppState, Chapter } from '@/model/types';
+import type {ChapterOrganizationPlan} from '@/model/chapter-organization';
 
 export interface WorkspaceActions {
   state: AppState;
@@ -7,6 +8,7 @@ export interface WorkspaceActions {
   notify: (message: string) => void;
   openProject: (id: string) => void;
   startNew: () => void;
+  organizeChapters?: (plan: ChapterOrganizationPlan, chapters: readonly Chapter[]) => {ok: boolean; error?: string};
 }
 
 export const WorkspaceContext = createContext<WorkspaceActions | null>(null);

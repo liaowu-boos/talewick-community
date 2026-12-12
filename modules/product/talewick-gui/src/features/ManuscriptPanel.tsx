@@ -1,4 +1,6 @@
 import {SavedVersionComparison} from './SavedVersionComparison';
+import {ChapterOrganizationDialog} from './ChapterOrganizationDialog';
+import {prepareChapterOrganization, canApplyChapterOrganization, type ChapterOrganizationPlan} from '@/model/chapter-organization';
 import { makeGoalImprovementPolicy } from '@/model/goal-improvement-policy';
 import type { GoalImprovementPolicy } from '@/model/types';
 import { flushSync } from 'react-dom';
@@ -96,13 +98,14 @@ export function ManuscriptPanel({ projectId, onQuote, onWholeRevision, savedLabe
 }
 
 function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, progress }: { project: Project; onQuote: (text: string, source?: QuoteSource) => void; onWholeRevision?: (instruction: string, writingGoals?: WritingGoalsInput, goalImprovementPolicy?: GoalImprovementPolicy) => void; savedLabel: string; progress?: ReactNode }) {
-  const { state, update, notify } = useWorkspace();
+  const { state, update, notify, organizeChapters } = useWorkspace();
   const chapter = project.chapters[project.selectedChapter] || project.chapters[0];
   const key = draftKey(project.id, chapter.id);
   const [draft, setDraft] = useState<LocalDraft>(() => sessionDrafts.get(key) || makeDraft(project.id, chapter));
   const [selection, setSelection] = useState<SelectionAnchor | null>(null);
   const history = useIndependentReviewHistory(project.id);
-  const [dialog, setDialog] = useState<'versions' | 'report-version' | 'project-title' | 'export' | 'unsaved' | 'conflict' | 'whole-request' | 'whole-candidate' | null>(null);
+  const [dialog, setDialog] = useState<'versions' | 'report-version' | 'project-title' | 'chapter-organization' | 'export' | 'unsaved' | 'conflict' | 'whole-request' | 'whole-candidate' | null>(null);
+  const [organizationPlan, setOrganizationPlan] = useState<ChapterOrganizationPlan | null>(null);
   const [titlePlan, setTitlePlan] = useState<ProjectTitlePlan | null>(null);
   const [wholeInstruction, setWholeInstruction] = useState('');
   const [assessGoalIncrement, setAssessGoalIncrement] = useState(false);
@@ -132,6 +135,8 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
   const baselineChapter = project.editorBaseline?.find(item => item.id === chapter.id);
   const canUndo = draftChanged || Boolean(baselineChapter && differs(baselineChapter, chapter));
   const allPending = pendingEdits(project);
+  const organizationEntryBlocked = !organizeChapters || titleEditBlocked || allPending.length > 0 || project.messages.some(message => message.turnStatus === 'running');
+  const organizationBlocked = organizationEntryBlocked || (organizationPlan !== null && !canApplyChapterOrganization(project, organizationPlan));
   const chapterPending = allPending.filter(edit => edit.chapterId === chapter.id);
   const chapterSuggestions = project.pendingEdits.filter(edit => edit.chapterId === chapter.id);
   const selectedVersion = versionId === null ? project.versions.at(-1) : project.versions.find(version => version.id === versionId);
@@ -403,6 +408,27 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
     return true;
   }
 
+  function openChapterOrganization() {
+    if (organizationEntryBlocked) return;
+    const plan = prepareChapterOrganization(project);
+    if (!plan) { notify('当前稿件暂不能整理章节，请先核对稿件、待审修改和任务状态。'); return; }
+    setOrganizationPlan(plan);
+    setDialog('chapter-organization');
+  }
+
+  function confirmChapterOrganization(chapters: Chapter[]): {ok: boolean; error?: string} {
+    if (!organizationPlan || dialog !== 'chapter-organization' || organizationBlocked || !organizeChapters ||
+      [...sessionDrafts.values()].some(item => item.projectId === project.id)) {
+      return {ok: false, error: '稿件或编辑状态已变化，请取消后重新打开章节整理。'};
+    }
+    const result = organizeChapters(organizationPlan, chapters);
+    if (!result.ok) return result;
+    setOrganizationPlan(null); setDialog(null);
+    setSelection(null); setReviewLocation(null);
+    notify('章节整理已保存，整理前后的完整稿件可在版本记录中查看。');
+    return {ok: true};
+  }
+
   function openProjectTitle() {
     if (titleEditBlocked) return;
     const plan = prepareProjectTitle(project);
@@ -586,8 +612,9 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
     </section>}
     <Tabs selectedKey={project.docMode} onSelectionChange={value => changeMode(String(value) as DocMode)} className="tw-manuscript-tabs gap-0">
       <div className="tw-manuscript-mode-row"><TabList aria-label="文稿模式" className="tw-manuscript-mode-list"><Tab id="read">阅读</Tab><Tab id="edit">编辑</Tab><Tab id="review" count={allPending.length || undefined}>审阅</Tab></TabList>
-        <div className="tw-manuscript-tools"><Button variant="ghost" size="small" leadingIcon={RiSparklingLine} disabled={!onWholeRevision || runtimeBusy(project) || Boolean(allPending.length)} onClick={openWholeRevision}>整稿修订</Button><IconButton icon={RiHistoryLine} aria-label="版本记录" title="版本记录" onClick={openVersions} /><IconButton icon={RiDownload2Line} aria-label="导出稿件" title="导出稿件" onClick={() => guard({ run: () => setDialog('export') })} /></div>
+        <div className="tw-manuscript-tools"><Button variant="ghost" size="small" disabled={organizationEntryBlocked} onClick={openChapterOrganization}>整理章节</Button><Button variant="ghost" size="small" leadingIcon={RiSparklingLine} disabled={!onWholeRevision || runtimeBusy(project) || Boolean(allPending.length)} onClick={openWholeRevision}>整稿修订</Button><IconButton icon={RiHistoryLine} aria-label="版本记录" title="版本记录" onClick={openVersions} /><IconButton icon={RiDownload2Line} aria-label="导出稿件" title="导出稿件" onClick={() => guard({ run: () => setDialog('export') })} /></div>
       </div>
+      {organizationEntryBlocked && <p className="px-4 text-caption-1-regular text-text-secondary">整理章节前，请先保存或撤销未保存编辑，处理待审修改，并等待写作任务结束。</p>}
       {chapterPicker}
       {project.docMode === 'edit' && <div className="tw-manuscript-edit-status"><span className="flex items-center gap-2"><RiEditLine className="size-4" />{state.settings.autoSave ? '正在编辑 · 修改自动保存' : '手动保存 · 草稿暂存于当前会话'}</span><Button variant="ghost" size="xs" leadingIcon={RiArrowGoBackLine} disabled={!canUndo} onClick={undoDraft}>撤销本次</Button></div>}
       {project.docMode === 'review' && <div className="tw-manuscript-review-status"><span className="text-body-2-medium text-tw-warm">{allPending.length ? `${allPending.length} 处修改待确认` : '所有修改已处理'}</span>
@@ -635,6 +662,9 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
       <p className="font-story text-title-3-medium">{activeDraft.title}</p><p className="mt-2 text-body-regular text-text-secondary">{hanCharacterCount(activeDraft.body).toLocaleString()} 汉字 · 草稿尚未写入项目数据。</p>
     </DialogShell>
     <DialogShell title="当前稿件已经更新" description="这份草稿基于更早的正文。保存草稿时，会先保留当前稿件的版本副本。" open={dialog === 'conflict'} onClose={() => { setDialog(null); setDeferred(null); }} footer={<><Button variant="ghost" onClick={() => { setDialog(null); setDeferred(null); }}>继续编辑</Button><Button variant="secondary" leadingIcon={RiDownload2Line} onClick={() => downloadText(`${project.title}-未保存草稿.md`, `# ${activeDraft.title}\n\n${activeDraft.body}`)}>导出草稿</Button><Button variant="primary" onClick={() => saveAndContinue(true)}>保存草稿为当前稿</Button></>}><p className="text-body-regular text-text-secondary">你可以导出草稿留存，或保存为当前稿。已有版本不会被删除。</p></DialogShell>
+    {dialog === 'chapter-organization' && organizationPlan && <ChapterOrganizationDialog
+      plan={organizationPlan} blocked={organizationBlocked} onConfirm={confirmChapterOrganization}
+      onClose={() => {setDialog(null); setOrganizationPlan(null);}}/>}
     <DialogShell title="发起整稿质量修订" description="系统会保存完整原稿，先独立阅读全文、核对主要问题，再形成有限候选。候选不会自动覆盖当前稿件。" open={dialog === 'whole-request'} onClose={() => setDialog(null)} footer={<><Button variant="secondary" onClick={() => setDialog(null)}>取消</Button><Button variant="primary" leadingIcon={RiSparklingLine} disabled={!wholeInstruction.trim() || (useWritingGoal && !writingGoalText.trim())} onClick={() => { const instruction = wholeInstruction.trim(); if (!instruction || !onWholeRevision) return; try { const goals = useWritingGoal ? makeWritingGoalInput(writingGoalDimension, writingGoalText, writingGoalBoundary) : undefined; setDialog(null); onWholeRevision(instruction, goals, makeGoalImprovementPolicy(useWritingGoal && assessGoalIncrement)); } catch(error) { notify(error instanceof Error ? error.message : '写作目标无效。'); } }}>开始整稿修订</Button></>}>
       <div className="flex flex-col gap-4"><TextAreaField label="本轮整稿修改目标" value={wholeInstruction} onChange={setWholeInstruction} rows={6} maxLength={12000} autoFocus placeholder="例如：检查人物情绪变化与结尾代价，只修改有多处原文证据支持的问题；保留有效回环、留白和克制。" /><p className="text-caption-1-regular text-text-secondary">修改按独立修订组提供；关联组必须一起选择。系统会保留不用理由、未解决项和原稿版本。</p></div>
       <div className="mt-5 rounded-2xl border border-border-button-default p-4">

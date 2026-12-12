@@ -64,7 +64,7 @@ function projectProgressLabel(project: Project) {
   if (project.archiveImportedAt && !binding) return '备份导入';
   const labels: Record<Project['phase'], string> = {
     direction: '待选故事方向', premise: '待确认方案', turn: '待确认转折',
-    opening: '开篇待确认', complete: '全文已生成', revision: '审稿中', done: '审阅已完成',
+    opening: '开篇待确认', complete: '全文已生成', revision: '审稿中', done: '已有存稿',
   };
   return labels[project.phase];
 }

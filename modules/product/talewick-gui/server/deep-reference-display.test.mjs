@@ -7,7 +7,7 @@ import { buildWholeQualityDeepReferenceBundle } from '../../../creation/runtime/
 const bundled = await build({ stdin: { contents: `export {DeepReferenceDetails} from './src/features/ManuscriptPanel.tsx';
 export {createElement} from 'react'; export {renderToStaticMarkup} from 'react-dom/server';`,
   resolveDir: fileURLToPath(new URL('../', import.meta.url)), loader: 'tsx' },
-  bundle: true, platform: 'node', format: 'esm', write: false,
+  bundle: true, platform: 'node', format: 'esm', write: false, loader: {'.css': 'empty'},
   banner: { js: `import {createRequire} from 'node:module'; const require=createRequire(${JSON.stringify(fileURLToPath(import.meta.url))});` } });
 const ui = await import(`data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString('base64')}`);
 const render = value => ui.renderToStaticMarkup(ui.createElement(ui.DeepReferenceDetails, { value }));

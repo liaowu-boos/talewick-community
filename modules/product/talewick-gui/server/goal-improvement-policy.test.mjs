@@ -15,7 +15,7 @@ const bundle = await build({ stdin: { contents: `export {makeGoalImprovementPoli
 export {makeWritingGoalInput} from './src/model/writing-goal-input.ts'; export {readRuntimeBinding} from './src/model/runtime.ts';
 export {projectFromImportSnapshot} from './src/model/project-import.ts';
 export {GoalIncrementDetails} from './src/features/ManuscriptPanel.tsx'; export {createElement} from 'react'; export {renderToStaticMarkup} from 'react-dom/server';`,
-  resolveDir: fileURLToPath(new URL('../', import.meta.url)), loader: 'tsx' }, bundle: true, platform: 'node', format: 'esm', write: false,
+  resolveDir: fileURLToPath(new URL('../', import.meta.url)), loader: 'tsx' }, bundle: true, platform: 'node', format: 'esm', write: false, loader: {'.css': 'empty'},
   banner: { js: `import {createRequire} from 'node:module';const require=createRequire(${JSON.stringify(fileURLToPath(import.meta.url))});` } });
 const ui = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 const policy = ui.makeGoalImprovementPolicy(true);

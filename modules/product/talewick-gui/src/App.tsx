@@ -19,6 +19,9 @@ import { ManuscriptPanel } from '@/features/ManuscriptPanel';
 import { SecondaryPage, LoginPage, ProjectsDialog } from '@/features/SecondaryPages';
 import { createId, createProject } from '@/model/seed';
 import {persistManuscriptCopy} from '@/model/manuscript-copy';
+import {persistChapterOrganization} from '@/model/chapter-organization-save';
+import type {ChapterOrganizationPlan} from '@/model/chapter-organization';
+import type {Chapter} from '@/model/types';
 import { applyConversationTurn, applyRuntimeTask, attachConversationTask, beginRuntimeTask, clearHomeContext, clearSubmittedConversationQuote, loadStateDetailed, pendingEdits, saveState } from '@/model/store';
 import { controlTask, findTask, getRuntime, getTask, makeWholeRevisionRequest, runtimeBusy, runtimeEngineLabel, runtimeResumeMessage, runtimeStage, submitTask, taskActive } from '@/model/runtime';
 import { cancelConversation, ConversationError, CONVERSATION_MESSAGE_LIMIT, conversationBusy, conversationPreflightError, getConversation, makeConversationSubmission, streamConversation, submitConversation } from '@/model/conversation';
@@ -168,6 +171,13 @@ export default function App() {
   const update = useCallback((recipe: (draft: AppState) => void) => setState(current => { const next = structuredClone(current); recipe(next); return next; }), []);
   const importManuscriptCopy = useCallback((copy: Project): {ok: boolean; error?: string} => {
     const result = persistManuscriptCopy(stateRef.current, copy);
+    if (!result.ok) return result;
+    stateRef.current = result.state;
+    setState(result.state);
+    return {ok: true};
+  }, []);
+  const organizeChapters = useCallback((plan: ChapterOrganizationPlan, chapters: readonly Chapter[]): {ok: boolean; error?: string} => {
+    const result = persistChapterOrganization(stateRef.current, plan, chapters);
     if (!result.ok) return result;
     stateRef.current = result.state;
     setState(result.state);
@@ -438,7 +448,7 @@ export default function App() {
     finally { pendingRequests.current.delete(p.id); }
   };
   const resizeFromPointer = (clientX: number) => { const rect = splitterRef.current?.parentElement?.getBoundingClientRect(); if (rect) setChatWidth(Math.max(32, Math.min(60, (clientX - rect.left) / rect.width * 100))); };
-  return <MotionConfig reducedMotion={state.settings.reduceMotion ? 'always' : 'user'}><WorkspaceContext.Provider value={{ state, update, notify, openProject, startNew }}>
+  return <MotionConfig reducedMotion={state.settings.reduceMotion ? 'always' : 'user'}><WorkspaceContext.Provider value={{ state, update, notify, openProject, startNew, organizeChapters }}>
     <div className={cx('app-shell', state.page === 'create' && !project && 'is-home')}>
       {!state.account.signedIn ? <LoginPage /> : <>
         <nav className="tool-rail" aria-label="主导航"><Button variant="ghost" className="brand-button" aria-label="Talewick 创作首页" onClick={startNew}><Logo /></Button><div className="rail-main">
